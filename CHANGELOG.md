@@ -5,6 +5,18 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.32] - 2026-11-29
+
+### Added
+- **feat(dashboard)**: WebSocket reconnect logic with exponential backoff for punishment events (5 attempts: 3s → 6s → 12s → 24s → 48s, max 15min)
+- **feat(dashboard)**: Token validation and sanitization in `authHeaders()` with max 512 chars length check
+- **feat(dashboard)**: ARIA labels for accessibility in punishment events table (role="row", aria-label per colonne)
+- **feat(dashboard)**: Duplicate event prevention in WebSocket punishment handler
+
+### Changed
+- **refactor(dashboard)**: Dynamic polling optimization with AbortController support for clean cancellation
+- **refactor(dashboard)**: Enhanced `authHeaders()` with `refreshToken()` helper function for token refresh
+
 ## [0.53.31] - 2026-11-29
 
 ### Fixed

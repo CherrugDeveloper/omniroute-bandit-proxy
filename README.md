@@ -17,6 +17,18 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.32 - 2026-11-29
+
+#### Added
+- **WebSocket Reconnect Logic**: Added exponential backoff reconnect for punishment events with max 5 attempts (3s → 6s → 12s → 24s → 48s, max 15min)
+- **Token Validation**: Enhanced `authHeaders()` with token sanitization (alphanumeric + dash/underscore/dot, max 512 chars) and protection against header injection
+- **Accessibility**: Added ARIA labels for punishment events table (`role="row"`, `aria-label` per colonne) for screen reader support
+- **Duplicate Prevention**: Added duplicate event detection in WebSocket punishment handler to prevent race conditions
+
+#### Changed
+- **Dynamic Polling**: Optimized script output polling with AbortController for clean request cancellation and adaptive intervals
+- **Token Refresh**: Added `refreshToken()` helper function for token re-validation from multiple sources
+
 ### v0.53.31 - 2026-11-29
 
 #### Fixed

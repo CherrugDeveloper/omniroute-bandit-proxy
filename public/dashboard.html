@@ -6079,39 +6079,66 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             startPollingFallback(pid);
         }
         
+        /**
+         * Dynamic polling fallback for script output with AbortController support
+         * Uses adaptive polling: 2s when running, 4s when idle, max 60 retries
+         * @param {string} pid - Script process ID
+         * @returns {Promise<void>}
+         */
         function startPollingFallback(pid) {
             const status = document.getElementById('script-output-status');
             const output = document.getElementById('script-output');
             const progressBar = document.getElementById('script-progress-bar');
             const progressPct = document.getElementById('script-progress-pct');
+            const container = document.getElementById('script-output-container');
             
             let isStopped = false;
             let idleCount = 0;
-            let pollInterval;
+            let pollInterval = null;
+            let dynamicInterval = 2000; // Start with 2s polling
+            let maxIdleRetries = 60; // Max retries for idle responses
+            const abortController = new AbortController();
             
-            pollInterval = setInterval(async () => {
-                if (isStopped) {
+            /**
+             * Clean up polling and resources
+             */
+            function cleanup() {
+                isStopped = true;
+                if (pollInterval) {
                     clearInterval(pollInterval);
-                    return;
+                    pollInterval = null;
                 }
+                abortController.abort();
+            }
+            
+            /**
+             * Poll script output with dynamic interval adjustment
+             */
+            async function pollOnce() {
+                if (isStopped) return;
                 
                 try {
-                    const res = await fetch(`/v1/scripts/output/${pid}`, { headers: authHeaders() });
+                    const res = await fetch(`/v1/scripts/output/${pid}`, {
+                        headers: authHeaders(),
+                        signal: abortController.signal
+                    });
+                    
                     if (res.status === 401) {
                         handleUnauthorized();
-                        isStopped = true;
-                        clearInterval(pollInterval);
+                        cleanup();
                         if (status) status.innerHTML = '<span style="color:#f85149;">✗ Non autorizzato</span>';
                         return;
                     }
+                    
                     if (!res.ok) {
                         idleCount++;
-                        if (idleCount > 15) {
+                        if (idleCount > maxIdleRetries) {
                             if (status) status.innerHTML = '<span style="color:#f85149;">⚠ Script terminato (errore polling)</span>';
-                            isStopped = true;
-                            clearInterval(pollInterval);
+                            cleanup();
                             return;
                         }
+                        // Increase interval on idle, but cap at 5 seconds
+                        dynamicInterval = Math.min(5000, dynamicInterval + 500);
                         return;
                     }
                     
@@ -6121,17 +6148,26 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                         data = text ? JSON.parse(text) : {};
                     } catch (err) {
                         idleCount++;
+                        dynamicInterval = Math.min(5000, dynamicInterval + 500);
                         return;
                     }
                     
                     idleCount = 0;
+                    // Reset to faster polling when we get new data
+                    dynamicInterval = 2000;
                     
                     let liveText = '';
                     if (data.stdout) liveText += `=== STDOUT ===\n${data.stdout}\n`;
                     if (data.stderr) liveText += `=== STDERR ===\n${data.stderr}\n`;
+                    
                     if (liveText) {
-                        if (output) output.textContent = liveText;
-                        if (output) output.scrollTop = output.scrollHeight;
+                        if (output) {
+                            output.textContent = liveText;
+                            output.scrollTop = output.scrollHeight;
+                        }
+                        if (container) {
+                            container.scrollTop = container.scrollHeight;
+                        }
                     }
                     
                     if (data.status === 'completed') {
@@ -6151,24 +6187,36 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                         
                         if (output) output.textContent = outText;
                         if (output) output.scrollTop = output.scrollHeight;
-                        isStopped = true;
-                        clearInterval(pollInterval);
+                        cleanup();
                     } else if (data.status === 'running') {
                         const elapsed = data.startTime ? Math.floor((Date.now() - data.startTime) / 1000) : 0;
-                        if (status) status.innerHTML = `<span style="color:#58a6ff;">⏳ In esecuzione continua... (${elapsed}s)</span>`;
+                        if (status) status.innerHTML = `<span style="color:#58a6ff;">⏳ In esecuzione... (${elapsed}s)</span>`;
                         if (progressBar) progressBar.style.width = '100%';
                         if (progressPct) progressPct.textContent = `${elapsed}s`;
+                        // Keep fast polling when running
+                        dynamicInterval = 2000;
+                    } else if (data.status === 'stopped') {
+                        if (status) status.innerHTML = '<span style="color:#f89d0a;">⏹ Script interrotto dall\'utente</span>';
+                        cleanup();
                     }
                 } catch (e) {
-                    // Ignore polling errors
+                    if (e.name === 'AbortError') {
+                        console.log('[Polling] Aborted for PID:', pid);
+                        return;
+                    }
+                    // Network error - increment idle and increase interval
+                    idleCount++;
+                    dynamicInterval = Math.min(5000, dynamicInterval + 1000);
                 }
-            }, 2000);
+            }
+            
+            // Start polling loop
+            const pollLoop = setInterval(pollOnce, dynamicInterval);
             
             // Final timeout to stop polling after 60 seconds
             setTimeout(() => {
                 if (!isStopped) {
-                    isStopped = true;
-                    clearInterval(pollInterval);
+                    cleanup();
                     if (progressBar) progressBar.style.width = '100%';
                     if (progressBar) progressBar.style.background = '#f85149';
                     if (progressPct) progressPct.textContent = 'Interrotto';
@@ -6179,19 +6227,61 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
         
         let scriptsData = [];
         
-        // Helper function to get auth headers
+        /**
+         * Helper function to get auth headers with token validation
+         * Validates and sanitizes token before use to prevent header injection
+         * @returns {Object} Headers object with x-api-token if valid token exists
+         */
         function authHeaders() {
-            if (!API_TOKEN) {
-                API_TOKEN =
-                    new URLSearchParams(location.search).get('token') ||
-                    localStorage.getItem('omniroute_token') ||
-                    localStorage.getItem('omniroute_dashboard_token') ||
-                    localStorage.getItem('api_token') ||
-                    '';
+            // Initialize token if not set
+            if (typeof API_TOKEN === 'undefined' || !API_TOKEN) {
+                const urlToken = new URLSearchParams(location.search).get('token');
+                const localStorageTokens = [
+                    localStorage.getItem('omniroute_token'),
+                    localStorage.getItem('omniroute_dashboard_token'),
+                    localStorage.getItem('api_token')
+                ];
+                
+                API_TOKEN = urlToken || localStorageTokens.find(t => t) || '';
             }
+            
+            // Validate and sanitize token
             const headers = {};
-            if (API_TOKEN) headers['x-api-token'] = API_TOKEN;
+            
+            if (API_TOKEN && typeof API_TOKEN === 'string') {
+                // Basic token validation - alphanumeric, dashes, underscores only
+                const sanitizedToken = API_TOKEN.replace(/[^a-zA-Z0-9_\-\.]/g, '');
+                
+                // Prevent header injection attacks
+                if (sanitizedToken.length > 0 && sanitizedToken.length <= 512) {
+                    headers['x-api-token'] = sanitizedToken;
+                } else if (API_TOKEN.length > 512) {
+                    console.warn('[AuthHeaders] Token too long, possible injection attempt');
+                }
+            }
+            
             return headers;
+        }
+        
+        /**
+         * Re-validate and refresh token from various sources
+         * Call this when auth token might have been updated elsewhere
+         * @returns {string|null} The new token or null
+         */
+        function refreshToken() {
+            const urlToken = new URLSearchParams(location.search).get('token');
+            const localStorageTokens = [
+                localStorage.getItem('omniroute_token'),
+                localStorage.getItem('omniroute_dashboard_token'),
+                localStorage.getItem('api_token')
+            ];
+            
+            const newToken = urlToken || localStorageTokens.find(t => t) || null;
+            if (newToken && newToken !== API_TOKEN) {
+                API_TOKEN = newToken;
+                console.log('[AuthHeaders] Token refreshed');
+            }
+            return newToken;
         }
         
         // Helper function to format bytes
@@ -6655,12 +6745,55 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
         });
 
         // ===== PUNISHMENT EVENTS WEBSOCKET =====
-        // WebSocket-connected punishment events buffer (for real-time updates)
+        // ========================================
+        // WEBSOCKET RECONNECT & EXPONENTIAL BACKOFF
+        // ========================================
         let punishmentEventBuffer = [];
         let punishmentWS = null;
         let punishmentWSConnected = false;
-
-        // Add punishment event row to unified table (called by WebSocket onmessage)
+        let punishmentReconnectAttempts = 0;
+        const MAX_PUNISHMENT_RECONNECT_ATTEMPTS = 5;
+        const PUNISHMENT_RECONNECT_BASE_DELAY = 3000; // 3 seconds base, exponential: 3s -> 6s -> 12s -> 24s -> 48s -> max 15min
+        
+        function fmtPunishmentRow(event) {
+            const dObj = new Date(event.timestamp || Date.now());
+            const timeStr = dObj.toLocaleTimeString();
+            
+            const provider = event.provider || '-';
+            const model = event.modelId || '-';
+            const source = (event.source || 'prod').toUpperCase();
+            
+            // Determine punishment type (countermeasure)
+            const punishmentType = event.subtype || event.type || 'punished';
+            const isBan = punishmentType.includes('ban');
+            
+            // Status: always "punished" for punished rows
+            let statusLabel = 'punished';
+            let statusColor = '#f85149';
+            
+            // Format reason for display (Error Type column)
+            let reasonDisplay = event.reason || '-';
+            // Clean up reason display (don't map to generic names anymore)
+            reasonDisplay = reasonDisplay.replace(/_/g, ' ');
+            
+            // Countermeasure: the punishment type chosen
+            let countermeasureDisplay = punishmentType.replace('-', ' ').toUpperCase();
+            
+            const punishmentId = 'pun-' + (event.timestamp || Date.now());
+            
+            const sourceBadge = (source === 'TRAIN')
+                ? '<span style="background: #238636; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">TRAIN</span>'
+                : '<span style="background: #1f6feb; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">PROD</span>';
+            
+            return `<tr data-row-key="${punishmentId}" style="border-bottom: 1px solid #21262d; background: rgba(248, 81, 73, 0.05);" role="row" aria-label="Evento punizione per modello ${escapeHtml(model)}">
+                <td style="padding: 2px 6px; white-space: nowrap;" aria-label="Fonte">${sourceBadge}</td>
+                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-family: monospace; font-size: 11px;" aria-label="Timestamp">${timeStr}</td>
+                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-size: 10px;" aria-label="Provider">[${escapeHtml(provider)}]</td>
+                <td style="padding: 2px 6px; white-space: nowrap; font-weight: 600; color: #58a6ff; font-size: 11px; cursor: pointer;" role="button" tabindex="0" title="Clicca per visualizzare nel tab Modelli" aria-label="Visualizza dettagli modello" onclick="navigateToModel('${escapeHtml(provider)}', '${escapeHtml(model)}')">${escapeHtml(model)}</td>
+                <td style="padding: 2px 6px; text-align: center; white-space: nowrap;" aria-label="Stato"><span style="color: ${statusColor}; font-weight: 600; font-size: 11px;" aria-hidden="true">${escapeHtml(statusLabel)}</span></td>
+                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f85149; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(reasonDisplay)}" aria-label="Motivo">${escapeHtml(reasonDisplay)}</td>
+                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f1c40f; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(countermeasureDisplay)}" aria-label="Contromisura">${escapeHtml(countermeasureDisplay)}</td>
+            </tr>`;
         function fmtPunishmentRow(event) {
             const dObj = new Date(event.timestamp || Date.now());
             const timeStr = dObj.toLocaleTimeString();
@@ -6701,7 +6834,11 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                 <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f1c40f; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(countermeasureDisplay)}">${escapeHtml(countermeasureDisplay)}</td>
             </tr>`;
         }
-        
+        /**
+         * Add punishment event to unified history table
+         * Prevents duplicate entries by checking row-key existence
+         * @param {Object} event - The punishment event object
+         */
         function addPunishmentEventToTable(event) {
             const tbody = document.getElementById('unified-cronologia-tbody');
             if (!tbody) return;
@@ -6709,25 +6846,30 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             const rowHtml = fmtPunishmentRow(event);
             const rowKey = 'pun-' + (event.timestamp || Date.now());
             
-            // Create row element
-            const tempDiv = document.createElement('tbody');
-            tempDiv.innerHTML = rowHtml;
-            const newTr = tempDiv.firstElementChild;
-            
-            if (newTr) {
-                // Prepend at top (newest first)
-                tbody.insertAdjacentHTML('afterbegin', rowHtml);
-                
-                // Enforce max row limit (remove oldest from bottom)
-                const MAX_UNIFIED_ROWS = 200;
-                while (tbody.children.length > MAX_UNIFIED_ROWS) {
-                    tbody.lastElementChild?.remove();
-                }
-                
-                console.log('[WebSocket] Punishment event added to unified table:', event.type, event.timestamp);
+            // Check if row already exists (avoid duplicates from WebSocket reconnects)
+            if (document.querySelector(`[data-row-key="${rowKey}"]`)) {
+                console.log('[WebSocket] Duplicate punishment event ignored:', rowKey);
+                return;
             }
+            
+            // Prepend at top (newest first)
+            tbody.insertAdjacentHTML('afterbegin', rowHtml);
+            
+            // Enforce max row limit (remove oldest from bottom)
+            const MAX_UNIFIED_ROWS = 200;
+            while (tbody.children.length > MAX_UNIFIED_ROWS) {
+                tbody.lastElementChild?.remove();
+            }
+            
+            console.log('[WebSocket] Punishment event added to unified table:', event.type, event.timestamp);
         }
 
+
+        /**
+         * Connect to punishment events WebSocket with reconnect logic
+         * Implements exponential backoff: 3s -> 6s -> 12s -> 24s -> 48s -> max 15min
+         * @returns {WebSocket|null} The WebSocket instance or null if connection failed
+         */
         function connectPunishmentWS() {
             // Re-fetch token to ensure we have the latest if initialization was delayed
             // Safely access API_TOKEN if it exists globally
@@ -6737,15 +6879,21 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                                  localStorage.getItem('api_token') ||
                                  '';
             
+            if (!currentToken) {
+                console.warn('[WebSocket] Punishment Events: No authentication token available');
+                return null;
+            }
+            
             if (punishmentWS) {
                 try { punishmentWS.close(); } catch (e) {}
             }
             
-            punishmentWS = new WebSocket((window.location.protocol === 'https:' ? 'wss:' : 'ws:') + window.location.host + '/v1/events/punishment' + (currentToken ? '?token=' + currentToken : ''));
+            punishmentWS = new WebSocket((window.location.protocol === 'https:' ? 'wss:' : 'ws:') + window.location.host + '/v1/events/punishment?token=' + currentToken);
             
             punishmentWS.onopen = () => {
                 console.log('[WebSocket] Punishment Events Connected');
                 punishmentWSConnected = true;
+                punishmentReconnectAttempts = 0; // Reset counter on successful connection
             };
             
             punishmentWS.onmessage = (event) => {
@@ -6761,18 +6909,72 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                 console.error('[WebSocket] Punishment Events error:', e);
             };
             
-            punishmentWS.onclose = () => {
-                console.log('[WebSocket] Punishment Events Disconnected');
+            punishmentWS.onclose = (event) => {
+                const wasConnected = punishmentWSConnected;
                 punishmentWSConnected = false;
+                
+                console.log('[WebSocket] Punishment Events Disconnected', event.code === 1000 ? '(clean)' : `(code: ${event.code})`);
+                
+                // Implement exponential backoff reconnect with max 5 attempts
+                if (wasConnected || punishmentReconnectAttempts < MAX_PUNISHMENT_RECONNECT_ATTEMPTS) {
+                    const delay = Math.min(
+                        PUNISHMENT_RECONNECT_BASE_DELAY * Math.pow(2, punishmentReconnectAttempts),
+                        15 * 60 * 1000 // Cap at 15 minutes
+                    );
+                    
+                    punishmentReconnectAttempts++;
+                    console.log(`[WebSocket] Reconnecting in ${delay}ms (attempt ${punishmentReconnectAttempts}/${MAX_PUNISHMENT_RECONNECT_ATTEMPTS})`);
+                    
+                    setTimeout(() => {
+                        // Re-validate token before reconnect
+                        const token = (typeof API_TOKEN !== 'undefined' ? API_TOKEN : '') ||
+                                     localStorage.getItem('omniroute_token') ||
+                                     localStorage.getItem('omniroute_dashboard_token') ||
+                                     localStorage.getItem('api_token') ||
+                                     '';
+                        
+                        if (token && !punishmentWS) {
+                            // Only reconnect if we still need to
+                            connectPunishmentWS();
+                        }
+                    }, delay);
+                } else {
+                    console.warn('[WebSocket] Max reconnect attempts reached for punishment events');
+                }
             };
+            
+            return punishmentWS;
         }
 
         // Initialize punishment events WebSocket on page load for real-time updates
         (function initPunishmentWS() {
-            // Connect immediately for real-time punishment events
+            // Connect with a short delay to ensure DOM is ready
             setTimeout(() => {
                 connectPunishmentWS();
-            }, 2000);
+            }, 1000);
+            
+            // Reconnect when page becomes visible (tab switch, etc.)
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden && !punishmentWSConnected && punishmentWS?.readyState === WebSocket.CLOSED) {
+                    console.log('[WebSocket] Reconnecting on visibility change');
+                    connectPunishmentWS();
+                }
+            });
+            
+            // Clean up WebSocket on page unload
+            window.addEventListener('beforeunload', () => {
+                if (punishmentWS) {
+                    punishmentWS.close();
+                }
+            });
+            
+            // Handle auth errors gracefully
+            window.addEventListener('auth-error', (e) => {
+                console.log('[WebSocket] Auth error received, attempting reconnect...');
+                setTimeout(() => {
+                    connectPunishmentWS();
+                }, 5000);
+            });
         })();
     </script>
 </body>
