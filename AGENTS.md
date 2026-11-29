@@ -4,7 +4,7 @@ This file provides guidance to agents when working with code in this repository.
 
 ## Critical Patterns
 - **Port 8080 Conflicts**: Always run `./scripts/free-port-emergency.sh` before restarting if port 8080 is in use (service may be hung)
-- **Service Restart**: Use `./scripts/restart-safe.sh -q` for silent restarts; `-f` to follow logs; `--no-refresh`/`-n` to skip dashboard refresh
+- **Service Restart**: Use `./scripts/restart-safe.sh` for safe restarts with port cleanup; `-f` to follow logs; `--no-refresh`/`-n` to skip dashboard refresh; `--dry-run` for verification
 - **Dashboard Initialization**: Must wait for WebSocket connection to establish before making API calls (see apiFetch implementation)
 - **Token Management**: API tokens are stored in localStorage as 'omniroute_token' - must persist across reloads
 - **Model Fetch**: All model sync operations must use the `fetchAndSyncModels` function from bandit.mjs (never make direct API calls)
@@ -78,3 +78,9 @@ This file provides guidance to agents when working with code in this repository.
 - Added `POST /v1/reset/top-model` endpoint to reset the top model (highest average reward)
 - Added `getTopModelId()` method in bandit.mjs - returns model ID sorted by sum_reward/N DESC (N >= 1)
 - Added `resetTopModel()` method - resets top model statistics and clears provider attention flags
+
+## Bash Scripts (Non-Obvious)
+- **restart-safe.sh**: Supports `--dry-run`, `--timeout N`, `--verbose`, `-f/--follow`, `--no-refresh/-n`
+- **free-port-emergency.sh**: Supports `--dry-run`, `--timeout N`
+- Both scripts require `bash -n` syntax check before use
+- Scripts use color-coded logging with timestamps for debugging

@@ -39,3 +39,11 @@ Non-obvious, project-specific guidance for code changes.
 - 5-strike paid-group-ban sets only `needs_attention = 1` on provider_history (NOT `permanent = 1`)
 - Model-not-found pattern: bare 404 status alone does not trigger permanent ban
 - 403 key-limit-exceeded pattern requires specific phrases (lifetime limit, total limit, never resets, etc.)
+
+## Bash Scripts
+- **Port 8080 Conflicts**: Always run `./scripts/free-port-emergency.sh` before restarting if port 8080 is in use (service may be hung)
+- **Service Restart**: Use `./scripts/restart-safe.sh` for safe restarts with port cleanup; `-f` to follow logs; `--no-refresh`/`-n` to skip dashboard refresh; `--dry-run` for verification
+- Both scripts require `bash -n` syntax check before use
+- Scripts use color-coded logging with timestamps for debugging
+- `--dry-run` mode performs verification without executing restart operations
+- `--timeout N` allows configurable timeout for port operations
