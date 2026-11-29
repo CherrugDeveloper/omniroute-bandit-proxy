@@ -635,16 +635,26 @@ const DASHBOARD_TOKEN = (process.env.DASHBOARD_TOKEN || process.env.OMNIROUTE_AP
 const isPlaceholderToken = !DASHBOARD_TOKEN || DASHBOARD_TOKEN === "your_api_key_here" || DASHBOARD_TOKEN === "YourSecureTokenHere";
 const REQUIRE_AUTH = !isPlaceholderToken && DASHBOARD_TOKEN.length > 0;
 
+// Centralized token validation utility
+function validateToken(token) {
+  if (!token) return false;
+  const validDashToken = (process.env.DASHBOARD_TOKEN || "").trim();
+  const validApiKey = (process.env.OMNIROUTE_API_KEY || "").trim();
+  return token === validDashToken ||
+         (validDashToken && token === validDashToken) ||
+         (validApiKey && token === validApiKey);
+}
+
 function requireAuth(req, res, next) {
   if (!REQUIRE_AUTH) return next();
   const token = req.get("x-api-token") || req.query.token;
-  const validToken = (process.env.DASHBOARD_TOKEN || "").trim() || (process.env.OMNIROUTE_API_KEY || "").trim();
-  const match = token === validToken || (process.env.DASHBOARD_TOKEN && token === process.env.DASHBOARD_TOKEN.trim()) || (process.env.OMNIROUTE_API_KEY && token === process.env.OMNIROUTE_API_KEY.trim());
+  const match = validateToken(token);
   if (isDebugVerbose()) {
     slogInfo(`[DEBUG AUTH] Checking auth for ${req.path}: REQUIRE_AUTH=${REQUIRE_AUTH}, tokenProvided=${Boolean(token)}, match=${match}`);
   }
   if (!match) {
     if (isDebugVerbose()) {
+      const validToken = (process.env.DASHBOARD_TOKEN || "").trim() || (process.env.OMNIROUTE_API_KEY || "").trim();
       slogWarn(`[DEBUG server] Unauthorized access attempt to ${req.path}. Token provided: ${Boolean(token)}, expected length: ${validToken.length}, received length: ${token ? token.length : 0}`);
     }
     return res.status(401).json({ error: { message: "Unauthorized" } });
@@ -691,6 +701,10 @@ class RingBuffer {
                     ((this.index - 1 + this.maxSize) % this.maxSize);
     this.buffer[lastIdx] = item;
   }
+
+  getLength() {
+    return this.buffer.length;
+  }
 }
 
 const sourceColors = {
@@ -705,8 +719,7 @@ const sourceColors = {
   proxy: "white"
 };
 
-const logBuffer = []; // Replaced RingBuffer with simple FIFO array
-const MAX_LOG_ENTRIES = 5000;
+const logBuffer = new RingBuffer(MAX_LOG_ENTRIES);
 
 // ========================================
 // ACTIVE REQUESTS TRACKER
@@ -1022,10 +1035,6 @@ function pushLog(message) {
       _logMessageCount = 0;
       _lastLogTime = now;
       logBuffer.push(createLogEntry(message));
-   }
-   // FIFO append with max limit
-   if (logBuffer.length > MAX_LOG_ENTRIES) {
-       logBuffer.shift();
    }
  }
 
@@ -1621,7 +1630,7 @@ app.get("/v1/health-check/status", requireAuth, (req, res) => {
 
 app.get("/v1/logs", requireAuth, (req, res) => {
   try {
-    res.json(logBuffer);
+    res.json(logBuffer.getAll());
   } catch (e) {
     slogError("[API] Errore /v1/logs:", e.message);
     res.status(500).json({ error: e.message });
@@ -1959,81 +1968,80 @@ app.post("/v1/scripts/execute", requireAuth, express.json(), (req, res) => {
         stdio: ["pipe", "pipe", "pipe"]
       });
     }
+            const cmdName = isShell ? 'bash' : 'node';
+            const output = {
+              pid: child.pid,
+              command: `${cmdName} ${absolutePath} ${args.join(' ')}`,
+              startTime: Date.now(),
+              status: "running"
+            };
     
-        const cmdName = isShell ? 'bash' : 'node';
-        const output = {
-          pid: child.pid,
-          command: `${cmdName} ${absolutePath} ${args.join(' ')}`,
-          startTime: Date.now(),
-          status: "running"
-        };
+            // Audit log: script execution started
+            auditLogger.write({
+              action: "script_execute_start",
+              scriptPath: absolutePath,
+              args,
+              pid: child.pid,
+              user: req.user || req.ip
+            });
     
-        // Audit log: script execution started
-        auditLogger.write({
-          action: "script_execute_start",
-          scriptPath: absolutePath,
-          args,
-          pid: child.pid,
-          user: req.user || req.ip
-        });
+            let stdoutData = "";
+            let stderrData = "";
     
-        let stdoutData = "";
-        let stderrData = "";
+            const writeOutputFile = () => {
+              const outputFile = path.join(scriptsDir, `.script-output-${child.pid}.json`);
+              const currentOutput = {
+                ...output,
+                stdout: stdoutData,
+                stderr: stderrData,
+                endTime: output.endTime || Date.now(),
+                duration: (output.endTime || Date.now()) - output.startTime
+              };
+              try {
+                fs.writeFileSync(outputFile, JSON.stringify(currentOutput, null, 2));
+                // Broadcast via WebSocket
+                broadcastScriptOutput(child.pid, { type: "output", data: currentOutput });
+              } catch (err) {
+                slogError("[API] Errore scrittura output script in tempo reale:", err.message);
+              }
+            };
     
-        const writeOutputFile = () => {
-          const outputFile = path.join(scriptsDir, `.script-output-${child.pid}.json`);
-          const currentOutput = {
-            ...output,
-            stdout: stdoutData,
-            stderr: stderrData,
-            endTime: output.endTime || Date.now(),
-            duration: (output.endTime || Date.now()) - output.startTime
-          };
-          try {
-            fs.writeFileSync(outputFile, JSON.stringify(currentOutput, null, 2));
-            // Broadcast via WebSocket
-            broadcastScriptOutput(child.pid, { type: "output", data: currentOutput });
-          } catch (err) {
-            slogError("[API] Errore scrittura output script in tempo reale:", err.message);
-          }
-        };
+            child.stdout?.on("data", (data) => {
+              stdoutData += data.toString();
+              writeOutputFile();
+            });
     
-        child.stdout?.on("data", (data) => {
-          stdoutData += data.toString();
-          writeOutputFile();
-        });
+            child.stderr?.on("data", (data) => {
+              stderrData += data.toString();
+              writeOutputFile();
+            });
     
-        child.stderr?.on("data", (data) => {
-          stderrData += data.toString();
-          writeOutputFile();
-        });
+            child.on("close", (code) => {
+              output.status = "completed";
+              output.exitCode = code;
+              output.stdout = stdoutData;
+              output.stderr = stderrData;
+              output.endTime = Date.now();
+              output.duration = output.endTime - output.startTime;
     
-        child.on("close", (code) => {
-          output.status = "completed";
-          output.exitCode = code;
-          output.stdout = stdoutData;
-          output.stderr = stderrData;
-          output.endTime = Date.now();
-          output.duration = output.endTime - output.startTime;
+              // Salva l'output in un file per riferimento
+              const outputFile = path.join(scriptsDir, `.script-output-${child.pid}.json`);
+              fs.writeFileSync(outputFile, JSON.stringify(output, null, 2));
     
-          // Salva l'output in un file per riferimento
-          const outputFile = path.join(scriptsDir, `.script-output-${child.pid}.json`);
-          fs.writeFileSync(outputFile, JSON.stringify(output, null, 2));
+              // Audit log: script execution completed
+              auditLogger.write({
+                action: "script_execute_complete",
+                scriptPath: absolutePath,
+                pid: child.pid,
+                exitCode: code,
+                duration: output.duration
+              });
     
-          // Audit log: script execution completed
-          auditLogger.write({
-            action: "script_execute_complete",
-            scriptPath: absolutePath,
-            pid: child.pid,
-            exitCode: code,
-            duration: output.duration
-          });
+              // Final broadcast via WebSocket
+              broadcastScriptOutput(child.pid, { type: "complete", data: output });
+            });
     
-          // Final broadcast via WebSocket
-          broadcastScriptOutput(child.pid, { type: "complete", data: output });
-        });
-    
-        res.json(output);
+            res.json(output);
       } catch (e) {
         slogError("[API] Errore esecuzione script:", e.message);
     
@@ -2697,66 +2705,68 @@ trackRequestUpdate(requestId, {
       }
 
       // Check if fallback models are available
-      const fallbackModels = bandit.getFallbackModels();
-      if (fallbackModels.length > 0) {
-        let selectedFallbackModel = null;
-
-        // Pass 1: standard check (available with tokens, tools if required, not image gen, not tried)
-                for (const fallbackModel of fallbackModels) {
-                  // Skip if already tried
-                  if (fallbackTried.has(fallbackModel)) {
-                    slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: already tried`);
-                    continue;
-                  }
-        
-                  // Check if model is available (passing estimatedTokens for token capacity check, bypassCooldown=true)
-                  if (!bandit.isModelAvailable(fallbackModel, estimatedTokens, false, true)) {
-                    slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: not available in catalog/status or exceeds token limit`);
-                    continue;
-                  }
-        
-                  // Check if model supports tools when required
-                  if (requireTools) {
-                    const modelInfo = bandit.db.prepare(
-                      `SELECT supports_tools FROM catalog WHERE id = ?`
-                    ).get(fallbackModel);
-        
-                    if (!modelInfo || modelInfo.supports_tools !== 1) {
-                      slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: does not support tools (required)`);
-                      continue;
-                    }
-                  }
-        
-                  // Check if model supports vision when required
-                  if (requireVision) {
-                    const modelInfoVision = bandit.db.prepare(
-                      `SELECT supports_vision FROM catalog WHERE id = ?`
-                    ).get(fallbackModel);
-        
-                    if (!modelInfoVision || modelInfoVision.supports_vision !== 1) {
-                      slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: does not support vision (required)`);
-                      continue;
-                    }
-                  }
-        
-                  // Check if model supports chat and is not an image/audio/embedding/non-chat model
-                  const modelInfoCap = bandit.db.prepare(
-                    `SELECT supports_chat, supports_image_generation, supports_audio_generation, capability FROM catalog WHERE id = ?`
-                  ).get(fallbackModel);
-                  const lowerFallbackId = fallbackModel.toLowerCase();
-                  const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
-                    lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
-                    /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
-                    /image/i.test(lowerFallbackId);
-                  if (isNonChatFallback) {
-                    slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: non-chat / image / audio / embedding model`);
-                    continue;
-                  }
-        
-                  // Model passes all checks
-                  selectedFallbackModel = fallbackModel;
-                  break;
+            const fallbackModels = bandit.getFallbackModels();
+            if (fallbackModels.length > 0) {
+              // Pre-load catalog info for all fallback models (single query, avoids N+1 problem)
+              const catalogStmt = bandit.db.prepare(
+                `SELECT id, supports_tools, supports_vision, supports_chat, supports_image_generation, supports_audio_generation, capability FROM catalog WHERE id IN (?)`
+              );
+              const catalogInfo = new Map();
+              for (const model of fallbackModels) {
+                const info = catalogStmt.get(model);
+                if (info) catalogInfo.set(model, info);
+              }
+      
+              let selectedFallbackModel = null;
+      
+              // Pass 1: standard check (available with tokens, tools if required, not image gen, not tried)
+              for (const fallbackModel of fallbackModels) {
+                // Skip if already tried
+                if (fallbackTried.has(fallbackModel)) {
+                  slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: already tried`);
+                  continue;
                 }
+      
+                // Check if model is available (passing estimatedTokens for token capacity check, bypassCooldown=true)
+                if (!bandit.isModelAvailable(fallbackModel, estimatedTokens, false, true)) {
+                  slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: not available in catalog/status or exceeds token limit`);
+                  continue;
+                }
+      
+                // Check if model supports tools when required
+                if (requireTools) {
+                  const modelInfo = catalogInfo.get(fallbackModel);
+                  if (!modelInfo || modelInfo.supports_tools !== 1) {
+                    slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: does not support tools (required)`);
+                    continue;
+                  }
+                }
+      
+                // Check if model supports vision when required
+                if (requireVision) {
+                  const modelInfoVision = catalogInfo.get(fallbackModel);
+                  if (!modelInfoVision || modelInfoVision.supports_vision !== 1) {
+                    slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: does not support vision (required)`);
+                    continue;
+                  }
+                }
+      
+                // Check if model supports chat and is not an image/audio/embedding/non-chat model
+                const modelInfoCap = catalogInfo.get(fallbackModel);
+                const lowerFallbackId = fallbackModel.toLowerCase();
+                const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
+                  lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
+                  /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
+                  /image/i.test(lowerFallbackId);
+                if (isNonChatFallback) {
+                  slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: non-chat / image / audio / embedding model`);
+                  continue;
+                }
+      
+                // Model passes all checks
+                selectedFallbackModel = fallbackModel;
+                break;
+              }
 
         // Pass 2: if requireTools=true and Pass 1 found nothing, relax tool requirement for fallback models
                 if (!selectedFallbackModel && requireTools) {
@@ -2767,18 +2777,13 @@ trackRequestUpdate(requestId, {
         
                     // Check if model supports vision when required
                     if (requireVision) {
-                      const modelInfoVision = bandit.db.prepare(
-                        `SELECT supports_vision FROM catalog WHERE id = ?`
-                      ).get(fallbackModel);
-        
+                      const modelInfoVision = catalogInfo.get(fallbackModel);
                       if (!modelInfoVision || modelInfoVision.supports_vision !== 1) {
                         continue;
                       }
                     }
         
-                    const modelInfoCap = bandit.db.prepare(
-                      `SELECT supports_chat, supports_image_generation, supports_audio_generation, capability FROM catalog WHERE id = ?`
-                    ).get(fallbackModel);
+                    const modelInfoCap = catalogInfo.get(fallbackModel);
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
@@ -2797,28 +2802,23 @@ trackRequestUpdate(requestId, {
                   slogWarn(`[FALLBACK] Pass 3: Final emergency fallback tier across all fallback models`);
                   for (const fallbackModel of fallbackModels) {
                     if (fallbackTried.has(fallbackModel)) continue;
-
+        
                     // Check if model is available (not banned/cooldown)
                     if (!bandit.isModelAvailable(fallbackModel, estimatedTokens)) {
                       slogInfo(`[FALLBACK] Pass 3: Skipping unavailable fallback model ${fallbackModel}`);
                       continue;
                     }
-
+        
                     // Check if model supports vision when required
                     if (requireVision) {
-                      const modelInfoVision = bandit.db.prepare(
-                        `SELECT supports_vision FROM catalog WHERE id = ?`
-                      ).get(fallbackModel);
-        
+                      const modelInfoVision = catalogInfo.get(fallbackModel);
                       if (!modelInfoVision || modelInfoVision.supports_vision !== 1) {
                         slogInfo(`[FALLBACK] Pass 3: Skipping fallback model ${fallbackModel}: no vision support (required)`);
                         continue;
                       }
                     }
         
-                    const modelInfoCap = bandit.db.prepare(
-                      `SELECT supports_chat, supports_image_generation, supports_audio_generation, capability FROM catalog WHERE id = ?`
-                    ).get(fallbackModel);
+                    const modelInfoCap = catalogInfo.get(fallbackModel);
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
@@ -2845,22 +2845,17 @@ trackRequestUpdate(requestId, {
                       slogInfo(`[FALLBACK] Pass 4: Skipping unavailable fallback model ${fallbackModel}`);
                       continue;
                     }
-
+        
                     // Check if model supports vision when required
                     if (requireVision) {
-                      const modelInfoVision = bandit.db.prepare(
-                        `SELECT supports_vision FROM catalog WHERE id = ?`
-                      ).get(fallbackModel);
-        
+                      const modelInfoVision = catalogInfo.get(fallbackModel);
                       if (!modelInfoVision || modelInfoVision.supports_vision !== 1) {
                         slogInfo(`[FALLBACK] Pass 4: Skipping fallback model ${fallbackModel}: no vision support (required)`);
                         continue;
                       }
                     }
         
-                    const modelInfoCap = bandit.db.prepare(
-                      `SELECT supports_chat, supports_image_generation, supports_audio_generation, capability FROM catalog WHERE id = ?`
-                    ).get(fallbackModel);
+                    const modelInfoCap = catalogInfo.get(fallbackModel);
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
@@ -3699,10 +3694,8 @@ process.on("SIGINT", () => {
 
 async function startServer() {
   try {
-    console.log("DEBUG: before bandit.fetchAndSyncModels()");
     slogInfo("[INIT] Sincronizzazione modelli in corso...");
     await bandit.fetchAndSyncModels();
-    console.log("DEBUG: after bandit.fetchAndSyncModels()");
     slogInfo("[INIT] Modelli sincronizzati con successo");
     
     // Inizializza prefetch dei modelli popolari
@@ -3712,7 +3705,6 @@ async function startServer() {
       slogWarn("[INIT] Prefetch fallito, continuo normalmente:", prefetchErr.message);
     }
   } catch (err) {
-    console.error("DEBUG: catch bandit.fetchAndSyncModels():", err);
     slogWarn("[INIT] Attenzione: Sincronizzazione remota fallita, utilizzo cache locale o fallback:", err.message);
   }
 
@@ -3765,31 +3757,16 @@ async function startServer() {
           const path = req.url || '';
           
           // Handle punishment events endpoint - validate token
-          if (path === '/v1/events/punishment' || path.startsWith('/v1/events/punishment?')) {
-            // Extract token from query parameter
-            const url = new URL(path, `http://${req.headers.host}`);
-            const token = url.searchParams.get('token') || '';
-            
-            // Validate token against DASHBOARD_TOKEN or OMNIROUTE_API_KEY
-            const DASHBOARD_TOKEN = (process.env.DASHBOARD_TOKEN || process.env.OMNIROUTE_API_KEY || "").trim();
-            const isPlaceholderToken = !DASHBOARD_TOKEN || DASHBOARD_TOKEN === "your_api_key_here" || DASHBOARD_TOKEN === "YourSecureTokenHere";
-            const REQUIRE_AUTH = !isPlaceholderToken && DASHBOARD_TOKEN.length > 0;
-            
-            let validToken = '';
-            if (REQUIRE_AUTH) {
-              validToken = DASHBOARD_TOKEN;
-            } else {
-              // Fall back to OMNIROUTE_API_KEY if no DASHBOARD_TOKEN configured
-              validToken = (process.env.OMNIROUTE_API_KEY || "").trim();
-            }
-            
-            const tokenMatch = token === validToken || (DASHBOARD_TOKEN && token === DASHBOARD_TOKEN.trim()) || (process.env.OMNIROUTE_API_KEY && token === process.env.OMNIROUTE_API_KEY.trim());
-            
-            if (!tokenMatch) {
-              slogError(`[WS] Punishment WS token validation failed: provided=${token}, expected length=${validToken.length}`);
-              ws.close();
-              return;
-            }
+                    if (path === '/v1/events/punishment' || path.startsWith('/v1/events/punishment?')) {
+                      // Extract token from query parameter
+                      const url = new URL(path, `http://${req.headers.host}`);
+                      const token = url.searchParams.get('token') || '';
+                      
+                      if (!validateToken(token)) {
+                        slogError(`[WS] Punishment WS token validation failed: provided token`);
+                        ws.close();
+                        return;
+                      }
             
             punishmentEventClients.add(ws);
             slogInfo(`[WS] Client connesso per eventi di punizione (totale: ${punishmentEventClients.size})`);

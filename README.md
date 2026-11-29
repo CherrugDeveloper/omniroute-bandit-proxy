@@ -17,6 +17,17 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.31 - 2026-11-29
+
+#### Fixed
+- **Debug Statements**: Removed debug console.log statements and replaced with structured logger calls (slogInfo/slogWarn/slogError)
+- **Token Validation**: Unified token validation logic into a single `validateToken()` function for DASHBOARD_TOKEN and OMNIROUTE_API_KEY handling
+- **Database Query Optimization**: Optimized fallback model catalog queries by consolidating 3 separate SELECT statements into a single indexed query with in-memory caching, reducing N+1 query pattern
+- **Code Style**: Corrected indentation in spawn callback function (8 spaces to 6 spaces for consistency)
+
+#### Changed
+- **Refactored Query Pattern**: Consolidated catalog queries for fallback models using a single prepared statement with IN clause and Map-based caching
+
 ### v0.53.30 - 2026-11-29
 
 #### Added

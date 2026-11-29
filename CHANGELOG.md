@@ -5,6 +5,17 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.31] - 2026-11-29
+
+### Fixed
+- fix(proxy): removed debug console.log statements and replaced with structured logger calls (slogInfo/slogWarn/slogError)
+- fix(proxy): unified token validation logic into a single `validateToken()` function for DASHBOARD_TOKEN and OMNIROUTE_API_KEY handling
+- fix(proxy): optimized fallback model catalog queries by consolidating 3 separate SELECT statements into a single indexed query with in-memory caching, reducing N+1 query pattern
+- fix(proxy): corrected indentation in spawn callback function (8 spaces to 6 spaces for consistency)
+
+### Changed
+- refactor(proxy): consolidated catalog queries for fallback models using a single prepared statement with IN clause and Map-based caching
+
 ## [0.53.30] - 2026-11-29
 
 ### Added
