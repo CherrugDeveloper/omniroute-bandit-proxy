@@ -719,6 +719,9 @@ const sourceColors = {
   proxy: "white"
 };
 
+// Maximum number of log entries to keep in the circular buffer
+const MAX_LOG_ENTRIES = 500;
+
 const logBuffer = new RingBuffer(MAX_LOG_ENTRIES);
 
 // ========================================
