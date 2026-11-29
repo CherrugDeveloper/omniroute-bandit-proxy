@@ -21,9 +21,11 @@ Non-obvious, project-specific guidance for code changes.
 
 ## Database
 - `better-sqlite3`; migrations are additive-only (`ADD COLUMN` in `_migrateDB`).
+- **Performance Indexes**: `idx_models_consecutive_critical_failures`, `idx_models_is_paid`, `idx_models_provider_paid`, `idx_provider_history_needs_attention`
 - Isolated `models_train` table; production reads `models` + `0.3*models_train` (when `N < 1`).
 - `models` and `provider_history` stay in sync on bans/cooldowns via `recordFeedback()`.
 - `recordFeedback()` wraps non-object errorDetails into `{message, status}` so `_classifyError()` always runs.
+- **Group Punishment Columns**: `provider_history` includes `attention_timestamp`, `group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until`
 
 ## Proxy & Sessions
 - `SESSION_TTL_MS` = 30m; `STREAM_IDLE_MS` = 60s (resets on any chunk/heartbeat).
@@ -32,3 +34,8 @@ Non-obvious, project-specific guidance for code changes.
 
 ## Profile Bias
 - `profileMultiplier` applies to UCB1 score; multipliers stack.
+
+## Cascade Ban Prevention
+- 5-strike paid-group-ban sets only `needs_attention = 1` on provider_history (NOT `permanent = 1`)
+- Model-not-found pattern: bare 404 status alone does not trigger permanent ban
+- 403 key-limit-exceeded pattern requires specific phrases (lifetime limit, total limit, never resets, etc.)
