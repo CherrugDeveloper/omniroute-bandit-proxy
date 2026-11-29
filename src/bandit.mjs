@@ -185,6 +185,7 @@ export class DiscountedUCB1Bandit {
           needs_attention INTEGER DEFAULT 0,
           attention_reason TEXT DEFAULT '',
           attention_message TEXT DEFAULT '',
+          attention_timestamp REAL DEFAULT 0,
           consecutive_failures INTEGER DEFAULT 0,
           circuit_breaker_until REAL DEFAULT 0,
           last_success_time REAL DEFAULT 0,
@@ -197,6 +198,10 @@ export class DiscountedUCB1Bandit {
           quota_resets_at INTEGER DEFAULT 0,
           quota_reason TEXT DEFAULT '',
           total_failures INTEGER DEFAULT 0,
+          group_free_failures INTEGER DEFAULT 0,
+          group_paid_failures INTEGER DEFAULT 0,
+          group_free_cooldown_until REAL DEFAULT 0,
+          group_paid_cooldown_until REAL DEFAULT 0,
           punishment_log TEXT DEFAULT '[]',
           last_punishment TEXT
         );
@@ -234,6 +239,10 @@ export class DiscountedUCB1Bandit {
         CREATE INDEX IF NOT EXISTS idx_catalog_provider ON catalog(provider);
 
         CREATE INDEX IF NOT EXISTS idx_models_cooldown ON models(cooldown_until);
+        CREATE INDEX IF NOT EXISTS idx_models_consecutive_critical_failures ON models(consecutive_critical_failures);
+        CREATE INDEX IF NOT EXISTS idx_models_is_paid ON models(is_paid);
+        CREATE INDEX IF NOT EXISTS idx_models_provider_paid ON models(provider, is_paid);
+        CREATE INDEX IF NOT EXISTS idx_provider_history_needs_attention ON provider_history(needs_attention);
       `);
     } catch (err) {
       slogError("[BANDIT] Errore inizializzazione DB:", err.message);
@@ -790,6 +799,12 @@ export class DiscountedUCB1Bandit {
           this.db.exec(`CREATE INDEX IF NOT EXISTS idx_punishment_events_provider ON punishment_events(provider)`);
           this.db.exec(`CREATE INDEX IF NOT EXISTS idx_punishment_events_model ON punishment_events(model_id)`);
           this.db.exec(`CREATE INDEX IF NOT EXISTS idx_punishment_events_created ON punishment_events(created_at)`);
+
+          // Create additional indexes for performance optimization
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_models_consecutive_critical_failures ON models(consecutive_critical_failures)`);
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_models_is_paid ON models(is_paid)`);
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_models_provider_paid ON models(provider, is_paid)`);
+          this.db.exec(`CREATE INDEX IF NOT EXISTS idx_provider_history_needs_attention ON provider_history(needs_attention)`);
         } catch (err) {
           slogError("[BANDIT] Errore creazione tabella punishment_events:", err.message);
         }
@@ -4026,13 +4041,36 @@ export class DiscountedUCB1Bandit {
     const stmt = this.db.prepare(query);
     const models = stmt.all(...params);
 
+    // Pre-calculate avg for all models to optimize rank calculation
+    const modelsWithAvg = models.map(m => ({
+      ...m,
+      avg: m.N > 0 ? m.sum_reward / m.N : 0
+    }));
+    
+    // Get qualifying models for rank calculation (sorted by avg desc)
+    const qualifyingModels = modelsWithAvg
+      .filter(m => m.N >= 3 && m.permanent === 0 && m.degraded === 0 && m.N > 0)
+      .sort((a, b) => b.avg - a.avg);
+    
+    // Build a map of model id -> rank for O(1) lookup
+    const rankMap = new Map();
+    let rank = 1;
+    let prevAvg = null;
+    
+    for (const m of qualifyingModels) {
+      if (prevAvg !== null && m.avg < prevAvg) {
+        rank = rankMap.size + 1;
+      }
+      rankMap.set(m.id, rank);
+      prevAvg = m.avg;
+    }
+    
     // Calculate rank and add computed fields
-    return models.map((model, index) => {
-      // Calculate rank position among models with N >= 3 AND permanent = 0 AND degraded = 0
-      let rank = null;
+    return modelsWithAvg.map(model => {
+      // Calculate rank from pre-computed map
+      let calculatedRank = null;
       if (model.N >= 3 && model.permanent === 0 && model.degraded === 0) {
-        // We'll calculate this after getting all qualifying models
-        rank = 0; // placeholder
+        calculatedRank = rankMap.get(model.id) || null;
       }
 
       // Calculate cooldownRemaining
@@ -4055,7 +4093,7 @@ export class DiscountedUCB1Bandit {
         provider: model.provider,
         N: model.N,
         sum_reward: model.sum_reward,
-        avg: model.N > 0 ? model.sum_reward / model.N : 0,
+        avg: model.avg,
         fails: model.fails,
         cooldown_until: model.cooldown_until,
         cooldownRemaining,
@@ -4067,22 +4105,8 @@ export class DiscountedUCB1Bandit {
         supports_vision: model.supports_vision === 1,
         dynamic_max_tokens: model.dynamic_max_tokens,
         consecutive_5xx: model.consecutive_5xx,
-        rank: rank // Will be updated below
+        rank: calculatedRank
       };
-    }).map((model, index) => {
-      // Second pass to calculate rank correctly
-      if (model.N >= 3 && model.permanent === 0 && model.degraded === 0) {
-        // Count how many models have higher avg
-        const betterModels = models.filter(m =>
-          m.N >= 3 &&
-          m.permanent === 0 &&
-          m.degraded === 0 &&
-          m.N > 0 &&
-          (m.sum_reward / m.N) > (model.sum_reward / model.N)
-        );
-        model.rank = betterModels.length + 1;
-      }
-      return model;
     });
   }
 
@@ -4349,7 +4373,7 @@ export class DiscountedUCB1Bandit {
  * @param {string} actionType - Type of punishment action
  * @param {string} error - Error message/details
  */
-export async function applyPunishment(db, provider, actionType, error) {
+export function applyPunishment(db, provider, actionType, error) {
   if (!db || !provider) return;
   
   const now = Date.now();
@@ -4482,7 +4506,7 @@ function calculateCooldown(failureCount, error) {
  * @param {object} db - SQLite database connection
  * @param {string} provider - Provider name
  */
-export async function resetFailuresGradually(db, provider) {
+export function resetFailuresGradually(db, provider) {
   if (!db || !provider) return;
   
   db.prepare(`

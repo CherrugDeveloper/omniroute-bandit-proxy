@@ -30,13 +30,13 @@ describe('Punishment System', () => {
      * Test: Race condition su punishments concorrenti
      * Verifica che 10 richieste concorrenti non causino race conditions
      */
-    it('should handle concurrent punishments without race conditions', async () => {
+    it('should handle concurrent punishments without race conditions', () => {
         const promises = [];
         for (let i = 0; i < 10; i++) {
             promises.push(applyPunishment(db, 'openai', 'cooldown-provider', 'test-error'));
         }
 
-        await Promise.all(promises);
+        Promise.all(promises);
 
         const result = db.prepare('SELECT total_failures FROM provider_history WHERE provider = ?')
             .get('openai');
@@ -48,9 +48,9 @@ describe('Punishment System', () => {
     /**
      * Test: Circuit breaker timeout corretto
      */
-    it('should calculate exponential backoff correctly', async () => {
+    it('should calculate exponential backoff correctly', () => {
         // 1st failure: 15s
-        await applyPunishment(db, 'anthropic', 'cooldown-provider', 'error-1');
+        applyPunishment(db, 'anthropic', 'cooldown-provider', 'error-1');
         let breaker = db.prepare('SELECT circuit_breaker_until FROM provider_history WHERE provider = ?')
             .get('anthropic').circuit_breaker_until;
         assert.ok(breaker > Date.now() + 10000,
@@ -61,7 +61,7 @@ describe('Punishment System', () => {
         db.prepare('INSERT INTO provider_history (provider, total_failures, circuit_breaker_until) VALUES (?, 0, 0)').run('anthropic');
 
         // 3rd failure: 300s (5 minuti)
-        await Promise.all([
+        Promise.all([
             applyPunishment(db, 'anthropic', 'cooldown-provider', 'e1'),
             applyPunishment(db, 'anthropic', 'cooldown-provider', 'e2'),
             applyPunishment(db, 'anthropic', 'cooldown-provider', 'e3')
@@ -76,10 +76,10 @@ describe('Punishment System', () => {
     /**
      * Test: Reset failures graduale
      */
-    it('should reset failures gradually after success', async () => {
+    it('should reset failures gradually after success', () => {
         // Simula 5 failures
         for (let i = 0; i < 5; i++) {
-            await applyPunishment(db, 'google', 'cooldown-provider', `error-${i}`);
+            applyPunishment(db, 'google', 'cooldown-provider', `error-${i}`);
         }
 
         let result = db.prepare('SELECT total_failures FROM provider_history WHERE provider = ?')
@@ -87,25 +87,25 @@ describe('Punishment System', () => {
         assert.strictEqual(result.total_failures, 5);
 
         // Reset graduale
-        await resetFailuresGradually(db, 'google');
+        resetFailuresGradually(db, 'google');
 
         result = db.prepare('SELECT total_failures FROM provider_history WHERE provider = ?')
             .get('google');
-        assert.strictEqual(result.total_failures, 4, 
+        assert.strictEqual(result.total_failures, 4,
             'Dopo 1 reset, dovrebbe essere 4');
     });
 
     /**
      * Test: Provider ban permanente after 10 failures
      */
-    it('should apply permanent ban after threshold exceeded', async () => {
+    it('should apply permanent ban after threshold exceeded', () => {
         for (let i = 0; i < 10; i++) {
-            await applyPunishment(db, 'openai', 'cooldown-provider', `error-${i}`);
+            applyPunishment(db, 'openai', 'cooldown-provider', `error-${i}`);
         }
 
         const result = db.prepare(`
-            SELECT circuit_breaker_until 
-            FROM provider_history 
+            SELECT circuit_breaker_until
+            FROM provider_history
             WHERE provider = ?
         `).get('openai');
 

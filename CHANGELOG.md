@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.30] - 2026-11-29
+
+### Added
+- feat(database): added performance indexes for `models` and `provider_history` tables: `idx_models_consecutive_critical_failures`, `idx_models_is_paid`, `idx_models_provider_paid`, `idx_provider_history_needs_attention`
+- feat(database): added missing columns `attention_timestamp`, `group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until` to `provider_history` table definition in `_initDB()` for cleaner schema initialization without migrations
+
+### Changed
+- refactor(database): consolidated provider_history table columns into initial schema definition, eliminating future migrations for group punishment columns
+
 ## [0.53.29] - 2026-11-26
 
 ### Fixed

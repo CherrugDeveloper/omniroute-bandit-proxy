@@ -17,10 +17,14 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
-### v0.53.23 - 2026-11-24
-- **Added**: "🗑️ Reset All Stats & Logs" quick action button in Quick Actions bar
-- **Changed**: `refresh_dashboard()` in restart-safe.sh now opens dashboard in PWA mode
-- **Changed**: All reset buttons now execute immediately with centered toast feedback (no confirmation dialogs)
+### v0.53.30 - 2026-11-29
+
+#### Added
+- **Database Indexes**: Added performance indexes for `models` and `provider_history` tables: `idx_models_consecutive_critical_failures`, `idx_models_is_paid`, `idx_models_provider_paid`, `idx_provider_history_needs_attention`
+- **Schema Consolidation**: Added missing columns (`attention_timestamp`, `group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until`) to `provider_history` table definition in `_initDB()` for cleaner schema initialization without migrations
+
+#### Changed
+- **Database Schema**: Consolidated provider_history table columns into initial schema definition, eliminating future migrations for group punishment columns
 
 ### v0.53.29 - 2026-11-26
 - **Fixed**: `quickAction()` and `executeScript()` now set `isRestartInProgress = true` before executing restart scripts, silencing all background pollers to prevent `ERR_CONNECTION_REFUSED` flood during backend restart
