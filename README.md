@@ -17,6 +17,15 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.33 - 2026-11-30
+
+#### Fixed
+- **WebSocket Server Initialization**: Moved WebSocket server initialization outside `server.listen()` callback to correct indentation and prevent duplicate event handler registration
+- **Startup Log Order**: Moved startup log after all imports for proper logging sequence
+
+#### Added
+- **Event Buffer Initialization**: Added `initializeEventBuffer(bandit)` call at startup to pre-populate event buffer from database for dashboard display
+
 ### v0.53.32 - 2026-11-29
 
 #### Added
