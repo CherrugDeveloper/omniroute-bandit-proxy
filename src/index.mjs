@@ -1,8 +1,8 @@
 import express from "express";
 import http from "node:http";
 import { createHash } from "node:crypto";
+import { info as slogInfo, warn as slogWarn, error as slogError, debug as slogDebug } from "./structured-logger.mjs";
 import * as tracker from "./request-tracker.mjs";
-slogInfo("[STARTUP] Server loading index.mjs");
 import { spawn } from "node:child_process";
 import { EventEmitter } from "node:events";
 import "dotenv/config";
@@ -15,14 +15,14 @@ import { initRegistry, detectProfile, listDiscovered, labelDiscovered, registryS
 import { createThrottledLogger, isLowValueNoise, buildDenylistRegex, isCorsDebugEnabled, isDebugVerboseEnabled, readDebugVerboseTtlMs, createTtlFlag, isPollingPath, initDenylistFromEnv } from "./log-throttle.mjs";
 import fs from "node:fs";
 import * as WebSocket from "ws";
-import { createPunishmentEvents, formatEventPayload, initializeEventBuffer } from "./events.mjs";
+import { createPunishmentEvents, formatEventPayload, initializeEventBuffer, getEventCount } from "./events.mjs";
 import { getStatsAggregator, shutdownStatsAggregator } from "./stats-aggregator.mjs";
-import { info as slogInfo, warn as slogWarn, error as slogError, debug as slogDebug } from "./structured-logger.mjs";
 import { initializePrefetch } from "./model-prefetch.mjs";
 EventEmitter.defaultMaxListeners = 50;
 // Define ES module __dirname and __filename at the top (before they are used)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+slogInfo("[STARTUP] Server loading index.mjs");
 
 // WebSocket server instance and punishment event tracking
 let wss = null;
@@ -3734,88 +3734,92 @@ async function startServer() {
   }, () => {
     slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
   });
-  
-    // Initialize WebSocket server for real-time script output streaming and punishment events
-        wss = new WebSocket.WebSocketServer({ noServer: true });
-        
-        // Set up punishment event emitter to broadcast to dashboard clients
-        const punishmentEvents = createPunishmentEvents();
-        
-        // Initialize stats aggregator singleton
-        statsAggregator = getStatsAggregator();
-        const punishmentEventClients = new Set();
-        
-        punishmentEvents.on('event', (event) => {
-          const payload = formatEventPayload(event);
-          punishmentEventClients.forEach(ws => {
-            if (ws.readyState === WebSocket.WebSocket.OPEN) {
-              ws.send(JSON.stringify(payload));
-            }
-          });
-          // Update real-time statistics aggregator
-          statsAggregator._processEvent(event);
-        });
-        
-        wss.on("connection", (ws, req) => {
-          const path = req.url || '';
-          
-          // Handle punishment events endpoint - validate token
-                    if (path === '/v1/events/punishment' || path.startsWith('/v1/events/punishment?')) {
-                      // Extract token from query parameter
-                      const url = new URL(path, `http://${req.headers.host}`);
-                      const token = url.searchParams.get('token') || '';
-                      
-                      if (!validateToken(token)) {
-                        slogError(`[WS] Punishment WS token validation failed: provided token`);
-                        ws.close();
-                        return;
-                      }
-            
-            punishmentEventClients.add(ws);
-            slogInfo(`[WS] Client connesso per eventi di punizione (totale: ${punishmentEventClients.size})`);
-            
-            ws.on("close", () => {
-              punishmentEventClients.delete(ws);
-              slogInfo(`[WS] Client disconnesso dagli eventi di punizione (totale: ${punishmentEventClients.size})`);
-            });
-            
-            ws.on("error", (err) => {
-              slogError(`[WS] Errore connessione per eventi di punizione:`, err.message);
-              punishmentEventClients.delete(ws);
-            });
-            return;
+
+  // Initialize event buffer from database (for dashboard display)
+  initializeEventBuffer(bandit);
+  slogInfo(`[EVENTS] Event buffer initialized with ${getEventCount()} events from database`);
+
+  // Initialize WebSocket server for real-time script output streaming and punishment events
+  wss = new WebSocket.WebSocketServer({ noServer: true });
+
+  // Set up punishment event emitter to broadcast to dashboard clients
+  const punishmentEvents = createPunishmentEvents();
+
+  // Initialize stats aggregator singleton
+  statsAggregator = getStatsAggregator();
+  const punishmentEventClients = new Set();
+
+  punishmentEvents.on('event', (event) => {
+    const payload = formatEventPayload(event);
+    punishmentEventClients.forEach(ws => {
+      if (ws.readyState === WebSocket.WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+      }
+    });
+    // Update real-time statistics aggregator
+    statsAggregator._processEvent(event);
+  });
+
+  wss.on("connection", (ws, req) => {
+    const path = req.url || '';
+
+    // Handle punishment events endpoint - validate token
+    if (path === '/v1/events/punishment' || path.startsWith('/v1/events/punishment?')) {
+      // Extract token from query parameter
+      const url = new URL(path, `http://${req.headers.host}`);
+      const token = url.searchParams.get('token') || '';
+
+      if (!validateToken(token)) {
+        slogError(`[WS] Punishment WS token validation failed: provided token`);
+        ws.close();
+        return;
+      }
+
+      punishmentEventClients.add(ws);
+      slogInfo(`[WS] Client connesso per eventi di punizione (totale: ${punishmentEventClients.size})`);
+
+      ws.on("close", () => {
+        punishmentEventClients.delete(ws);
+        slogInfo(`[WS] Client disconnesso dagli eventi di punizione (totale: ${punishmentEventClients.size})`);
+      });
+
+      ws.on("error", (err) => {
+        slogError(`[WS] Errore connessione per eventi di punizione:`, err.message);
+        punishmentEventClients.delete(ws);
+      });
+      return;
+    }
+
+    // Handle script output endpoint
+    const pid = path.split("/")[1];
+    if (pid) {
+      if (!scriptOutputClients.has(pid)) {
+        scriptOutputClients.set(pid, new Set());
+      }
+      scriptOutputClients.get(pid).add(ws);
+      slogInfo(`[WS] Client connesso per script PID ${pid} (totale: ${scriptOutputClients.get(pid).size})`);
+
+      ws.on("close", () => {
+        if (scriptOutputClients.has(pid)) {
+          scriptOutputClients.get(pid).delete(ws);
+          if (scriptOutputClients.get(pid).size === 0) {
+            scriptOutputClients.delete(pid);
           }
-          
-          // Handle script output endpoint
-          const pid = path.split("/")[1];
-          if (pid) {
-            if (!scriptOutputClients.has(pid)) {
-              scriptOutputClients.set(pid, new Set());
-            }
-            scriptOutputClients.get(pid).add(ws);
-            slogInfo(`[WS] Client connesso per script PID ${pid} (totale: ${scriptOutputClients.get(pid).size})`);
-      
-            ws.on("close", () => {
-              if (scriptOutputClients.has(pid)) {
-                scriptOutputClients.get(pid).delete(ws);
-                if (scriptOutputClients.get(pid).size === 0) {
-                  scriptOutputClients.delete(pid);
-                }
-                slogInfo(`[WS] Client disconnesso per script PID ${pid}`);
-              }
-            });
-      
-            ws.on("error", (err) => {
-              slogError(`[WS] Errore connessione per PID ${pid}:`, err.message);
-            });
-          }
-        });
-  
-    // Register WebSocket upgrade handler
-    server.on("upgrade", handleUpgrade);
-  
-    slogInfo(`[DASHBOARD] ✓ Dashboard disponibile su http://127.0.0.1:${PORT}/dashboard`);
-    slogInfo(`[WebSocket] ✓ WebSocket server attivo su ws://127.0.0.1:${PORT}/ws`);
+          slogInfo(`[WS] Client disconnesso per script PID ${pid}`);
+        }
+      });
+
+      ws.on("error", (err) => {
+        slogError(`[WS] Errore connessione per PID ${pid}:`, err.message);
+      });
+    }
+  });
+
+  // Register WebSocket upgrade handler
+  server.on("upgrade", handleUpgrade);
+
+  slogInfo(`[DASHBOARD] ✓ Dashboard disponibile su http://127.0.0.1:${PORT}/dashboard`);
+  slogInfo(`[WebSocket] ✓ WebSocket server attivo su ws://127.0.0.1:${PORT}/ws`);
   slogInfo(`[CONFIG] Timeout upstream: ${process.env.UPSTREAM_TIMEOUT_MS || 60000}ms`);
   if (!REQUIRE_AUTH) {
     slogWarn("[SECURITY] DASHBOARD_TOKEN non configurato: le API di controllo sono esposte senza autenticazione");

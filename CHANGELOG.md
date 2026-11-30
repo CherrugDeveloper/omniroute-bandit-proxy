@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.33] - 2026-11-30
+
+### Fixed
+- fix(proxy): moved WebSocket server initialization outside `server.listen()` callback to correct indentation and prevent duplicate event handler registration
+- fix(proxy): moved startup log (`slogInfo("[STARTUP] Server loading index.mjs")`) after all initial imports for proper logging order
+
+### Added
+- feat(proxy): added `initializeEventBuffer(bandit)` call at startup to pre-populate event buffer from database for dashboard display
+
 ## [0.53.32] - 2026-11-29
 
 ### Added

@@ -1,76 +1,22 @@
-// WebSocket reconnection logic for punishment events endpoint (ws://127.0.0.1:8080/v1/events/punishment)
-// Exponential backoff: 15s → 5m → 30m → 2h → permanent
-let ws = null;
-let reconnectAttempts = 0;
-const MAX_RECONNECT_ATTEMPTS = 4; // 15s, 5m, 30m, 2h
-
-function calculateBackoffDelay(attempt) {
-  const delays = [15, 300, 1800, 7200]; // seconds: 15s, 5m, 30m, 2h
-  if (attempt < MAX_RECONNECT_ATTEMPTS) {
-    return delays[attempt];
-  }
-  return delays[MAX_RECONNECT_ATTEMPTS - 1]; // cap at 2h
-}
-
-function connectToPunishmentEvents() {
-  ws = new WebSocket('ws://127.0.0.1:8080/v1/events/punishment');
-  
-  ws.onopen = () => {
-    console.log('[Punishment WS] Connected');
-    reconnectAttempts = 0; // reset on successful connection
-  };
-
-  ws.onclose = () => {
-    console.log('[Punishment WS] Disconnected, attempting reconnect...');
-    if (reconnectAttempts < MAX_RECONNECT_ATTEMPTS) {
-      const delay = calculateBackoffDelay(reconnectAttempts);
-      console.log(`[Punishment WS] Reconnecting in ${delay} seconds (attempt ${reconnectAttempts + 1})`);
-      setTimeout(() => {
-        reconnectAttempts++;
-        connectToPunishmentEvents();
-      }, delay * 1000);
-    } else {
-      console.log('[Punishment WS] Permanent disconnection - maximum reconnection attempts reached');
-    }
-  };
-
-  ws.onerror = (error) => {
-    console.error('[Punishment WS] Error:', error.message);
-    ws.close(); // Trigger onclose to schedule reconnect
-  };
-
-  ws.onmessage = (event) => {
-    const eventData = JSON.parse(event.data);
-    // Process punishment event data (existing logic would go here if needed)
-    // For now, we just log that we received an event
-    console.log('[Punishment WS] Received event', eventData);
-  };
-}
-
-// WebSocket connection initialized lazily by the server process, not on module load
-// connectToPunishmentEvents() should only be called from src/index.mjs when the backend server starts
-// This prevents test environments from hanging due to pending setTimeout reconnection attempts
-
-// Rest of the existing file content follows...
 /**
-  * High-priority event system for critical punishment events.
-  * Bypasses log buffer polling to deliver immediate visibility
-  * for ban/cooldown events to the dashboard.
-  *
-  * Based on AGENTS.md rules:
-  * - 3-strike system: Aggressive punishment for critical failures (403, 429, timeout, safeWrite errors)
-  * - Permanent ban after 5 consecutive critical failures (paid models punished as group)
-  * - Exponential backoff cooldowns (15s→5m→30m→2h→permanent)
-  *
-  * Reverse chronological logging: events are stored in a ring buffer and
-  * can be retrieved in reverse chronological order (newest first).
-  */
+ * High-priority event system for critical punishment events.
+ * Bypasses log buffer polling to deliver immediate visibility
+ * for ban/cooldown events to the dashboard.
+ *
+ * Based on AGENTS.md rules:
+ * - 3-strike system: Aggressive punishment for critical failures (403, 429, timeout, safeWrite errors)
+ * - Permanent ban after 5 consecutive critical failures (paid models punished as group)
+ * - Exponential backoff cooldowns (15s→5m→30m→2h→permanent)
+ *
+ * Reverse chronological logging: events are stored in a ring buffer and
+ * can be retrieved in reverse chronological order (newest first).
+ */
 import { info as slogInfo, error as slogError } from "./structured-logger.mjs";
 import { EventEmitter } from 'node:events';
 
 /**
-  * Event types for punishment/consequence notifications
-  */
+ * Event types for punishment/consequence notifications
+ */
 export const EVENT_TYPES = {
   BAN_PROVIDER: 'ban-provider',
   BAN_MODEL: 'ban-model',
@@ -83,7 +29,7 @@ export const EVENT_TYPES = {
   CRITICAL_FAILURE: 'critical-failure'
 };
 
-const MAX_EVENT_BUFFER = 1000;
+export const MAX_EVENT_BUFFER = 1000;
 const eventBuffer = [];
 let eventSequence = 0;
 
@@ -164,7 +110,7 @@ export function isCriticalFailure(statusCode, message = '', errorDetails = {}) {
   return false;
 }
 
-export function logPunishment({ bandit, type, provider, modelId, reason, cooldownMs, failures, consecutive, source = 'prod', sequence }) {
+export function logPunishment({ type, provider, modelId, reason, cooldownMs, failures, consecutive, source = 'prod', sequence }) {
   const timestamp = Date.now();
   const isoTimestamp = new Date(timestamp).toISOString();
   const seq = sequence !== undefined ? sequence : ++eventSequence;
@@ -211,29 +157,29 @@ export function logPunishment({ bandit, type, provider, modelId, reason, cooldow
     eventBuffer.pop();
   }
   
-  // Persist to database if bandit instance is available
-  if (bandit) {
-    bandit.recordPunishmentEvent(type, provider, modelId, reason, cooldownMs, failures, consecutive, source);
-  }
-  
   // Emit for WebSocket subscribers (newest first ordering)
   const events = createPunishmentEvents();
   events.emit('event', formatEventPayload({ ...eventRecord, sequence: seq }));
 }
 
 export function getRecentEvents(limit = 100) {
-  return eventBuffer.slice(0, limit).map(e => formatEventPayload(e));
+  return eventBuffer.slice(0, limit).map(e => ({
+    type: 'punishment',
+    subtype: e.type,
+    timestamp: e.timestamp,
+    isoTimestamp: e.isoTimestamp,
+    sequence: e.sequence,
+    provider: e.provider,
+    modelId: e.modelId,
+    reason: e.reason,
+    cooldownMs: e.cooldownMs,
+    failures: e.failures,
+    consecutive: e.consecutive,
+    source: e.source,
+    context: {}
+  }));
 }
 
 export function getEventCount() {
   return eventBuffer.length;
-}
-
-export function getNextSequence() {
-  return eventSequence + 1;
-}
-
-export function clearEventBuffer() {
-  eventBuffer.length = 0;
-  eventSequence = 0;
 }
