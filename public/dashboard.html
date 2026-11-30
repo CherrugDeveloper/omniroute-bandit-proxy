@@ -6756,84 +6756,46 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
         const PUNISHMENT_RECONNECT_BASE_DELAY = 3000; // 3 seconds base, exponential: 3s -> 6s -> 12s -> 24s -> 48s -> max 15min
         
         function fmtPunishmentRow(event) {
-            const dObj = new Date(event.timestamp || Date.now());
-            const timeStr = dObj.toLocaleTimeString();
-            
-            const provider = event.provider || '-';
-            const model = event.modelId || '-';
-            const source = (event.source || 'prod').toUpperCase();
-            
-            // Determine punishment type (countermeasure)
-            const punishmentType = event.subtype || event.type || 'punished';
-            const isBan = punishmentType.includes('ban');
-            
-            // Status: always "punished" for punished rows
-            let statusLabel = 'punished';
-            let statusColor = '#f85149';
-            
-            // Format reason for display (Error Type column)
-            let reasonDisplay = event.reason || '-';
-            // Clean up reason display (don't map to generic names anymore)
-            reasonDisplay = reasonDisplay.replace(/_/g, ' ');
-            
-            // Countermeasure: the punishment type chosen
-            let countermeasureDisplay = punishmentType.replace('-', ' ').toUpperCase();
-            
-            const punishmentId = 'pun-' + (event.timestamp || Date.now());
-            
-            const sourceBadge = (source === 'TRAIN')
-                ? '<span style="background: #238636; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">TRAIN</span>'
-                : '<span style="background: #1f6feb; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">PROD</span>';
-            
-            return `<tr data-row-key="${punishmentId}" style="border-bottom: 1px solid #21262d; background: rgba(248, 81, 73, 0.05);" role="row" aria-label="Evento punizione per modello ${escapeHtml(model)}">
-                <td style="padding: 2px 6px; white-space: nowrap;" aria-label="Fonte">${sourceBadge}</td>
-                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-family: monospace; font-size: 11px;" aria-label="Timestamp">${timeStr}</td>
-                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-size: 10px;" aria-label="Provider">[${escapeHtml(provider)}]</td>
-                <td style="padding: 2px 6px; white-space: nowrap; font-weight: 600; color: #58a6ff; font-size: 11px; cursor: pointer;" role="button" tabindex="0" title="Clicca per visualizzare nel tab Modelli" aria-label="Visualizza dettagli modello" onclick="navigateToModel('${escapeHtml(provider)}', '${escapeHtml(model)}')">${escapeHtml(model)}</td>
-                <td style="padding: 2px 6px; text-align: center; white-space: nowrap;" aria-label="Stato"><span style="color: ${statusColor}; font-weight: 600; font-size: 11px;" aria-hidden="true">${escapeHtml(statusLabel)}</span></td>
-                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f85149; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(reasonDisplay)}" aria-label="Motivo">${escapeHtml(reasonDisplay)}</td>
-                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f1c40f; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(countermeasureDisplay)}" aria-label="Contromisura">${escapeHtml(countermeasureDisplay)}</td>
-            </tr>`;
-        function fmtPunishmentRow(event) {
-            const dObj = new Date(event.timestamp || Date.now());
-            const timeStr = dObj.toLocaleTimeString();
-            
-            const provider = event.provider || '-';
-            const model = event.modelId || '-';
-            const source = (event.source || 'prod').toUpperCase();
-            
-            // Determine punishment type (countermeasure)
-            const punishmentType = event.subtype || event.type || 'punished';
-            const isBan = punishmentType.includes('ban');
-            
-            // Status: always "punished" for punished rows
-            let statusLabel = 'punished';
-            let statusColor = '#f85149';
-            
-            // Format reason for display (Error Type column)
-            let reasonDisplay = event.reason || '-';
-            // Clean up reason display (don't map to generic names anymore)
-            reasonDisplay = reasonDisplay.replace(/_/g, ' ');
-            
-            // Countermeasure: the punishment type chosen
-            let countermeasureDisplay = punishmentType.replace('-', ' ').toUpperCase();
-            
-            const punishmentId = 'pun-' + (event.timestamp || Date.now());
-            
-            const sourceBadge = (source === 'TRAIN')
-                ? '<span style="background: #238636; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">TRAIN</span>'
-                : '<span style="background: #1f6feb; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">PROD</span>';
-            
-            return `<tr data-row-key="${punishmentId}" style="border-bottom: 1px solid #21262d; background: rgba(248, 81, 73, 0.05);">
-                <td style="padding: 2px 6px; white-space: nowrap;">${sourceBadge}</td>
-                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-family: monospace; font-size: 11px;">${timeStr}</td>
-                <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-size: 10px;">[${escapeHtml(provider)}]</td>
-                <td style="padding: 2px 6px; white-space: nowrap; font-weight: 600; color: #58a6ff; font-size: 11px; cursor: pointer;" title="Clicca per visualizzare nel tab Modelli" onclick="navigateToModel('${escapeHtml(provider)}', '${escapeHtml(model)}')">${escapeHtml(model)}</td>
-                <td style="padding: 2px 6px; text-align: center; white-space: nowrap;"><span style="color: ${statusColor}; font-weight: 600; font-size: 11px;">${escapeHtml(statusLabel)}</span></td>
-                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f85149; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(reasonDisplay)}">${escapeHtml(reasonDisplay)}</td>
-                <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f1c40f; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(countermeasureDisplay)}">${escapeHtml(countermeasureDisplay)}</td>
-            </tr>`;
+                    const dObj = new Date(event.timestamp || Date.now());
+                    const timeStr = dObj.toLocaleTimeString();
+                    
+                    const provider = event.provider || '-';
+                    const model = event.modelId || '-';
+                    const source = (event.source || 'prod').toUpperCase();
+                    
+                    // Determine punishment type (countermeasure)
+                    const punishmentType = event.subtype || event.type || 'punished';
+                    const isBan = punishmentType.includes('ban');
+                    
+                    // Status: always "punished" for punished rows
+                    let statusLabel = 'punished';
+                    let statusColor = '#f85149';
+                    
+                    // Format reason for display (Error Type column)
+                    let reasonDisplay = event.reason || '-';
+                    // Clean up reason display (don't map to generic names anymore)
+                    reasonDisplay = reasonDisplay.replace(/_/g, ' ');
+                    
+                    // Countermeasure: the punishment type chosen
+                    let countermeasureDisplay = punishmentType.replace('-', ' ').toUpperCase();
+                    
+                    const punishmentId = 'pun-' + (event.timestamp || Date.now());
+                    
+                    const sourceBadge = (source === 'TRAIN')
+                        ? '<span style="background: #238636; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">TRAIN</span>'
+                        : '<span style="background: #1f6feb; color: #fff; padding: 1px 4px; border-radius: 3px; font-size: 9px; font-weight: bold;">PROD</span>';
+                    
+                    return `<tr data-row-key="${punishmentId}" style="border-bottom: 1px solid #21262d; background: rgba(248, 81, 73, 0.05);">
+                        <td style="padding: 2px 6px; white-space: nowrap;">${sourceBadge}</td>
+                        <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-family: monospace; font-size: 11px;">${timeStr}</td>
+                        <td style="padding: 2px 6px; white-space: nowrap; color: #8b949e; font-size: 10px;">[${escapeHtml(provider)}]</td>
+                        <td style="padding: 2px 6px; white-space: nowrap; font-weight: 600; color: #58a6ff; font-size: 11px; cursor: pointer;" title="Clicca per visualizzare nel tab Modelli" onclick="navigateToModel('${escapeHtml(provider)}', '${escapeHtml(model)}')">${escapeHtml(model)}</td>
+                        <td style="padding: 2px 6px; text-align: center; white-space: nowrap;"><span style="color: ${statusColor}; font-weight: 600; font-size: 11px;">${escapeHtml(statusLabel)}</span></td>
+                        <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f85149; max-width: 100px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(reasonDisplay)}">${escapeHtml(reasonDisplay)}</td>
+                        <td style="padding: 2px 6px; font-family: monospace; font-size: 10px; color: #f1c40f; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(countermeasureDisplay)}">${escapeHtml(countermeasureDisplay)}</td>
+                    </tr>`;
         }
+
         /**
          * Add punishment event to unified history table
          * Prevents duplicate entries by checking row-key existence
@@ -6946,8 +6908,34 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             return punishmentWS;
         }
 
+        // Load initial punishment events from backend on page load
+        async function loadInitialPunishmentEvents() {
+            try {
+                const r = await apiFetch('/v1/active');
+                if (!r.ok) return;
+                const d = await r.json();
+                if (d.punishmentEvents && Array.isArray(d.punishmentEvents)) {
+                    console.log('[INIT] Loading initial punishment events:', d.punishmentEvents.length);
+                    // Clear and populate unified table with initial events (newest first)
+                    const tbody = document.getElementById('unified-cronologia-tbody');
+                    if (tbody) {
+                        tbody.innerHTML = ''; // Clear any existing rows
+                        // Add events in reverse order (oldest first) so newest appears at top after prepend
+                        for (const event of d.punishmentEvents.slice().reverse()) {
+                            addPunishmentEventToTable(event);
+                        }
+                    }
+                }
+            } catch (e) {
+                console.error('[INIT] Error loading initial punishment events:', e);
+            }
+        }
+
         // Initialize punishment events WebSocket on page load for real-time updates
         (function initPunishmentWS() {
+            // Load initial events first
+            loadInitialPunishmentEvents();
+            
             // Connect with a short delay to ensure DOM is ready
             setTimeout(() => {
                 connectPunishmentWS();
