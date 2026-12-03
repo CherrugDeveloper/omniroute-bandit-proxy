@@ -40,6 +40,12 @@ Non-obvious, project-specific guidance for code changes.
 - Model-not-found pattern: bare 404 status alone does not trigger permanent ban
 - 403 key-limit-exceeded pattern requires specific phrases (lifetime limit, total limit, never resets, etc.)
 
+## Model-Not-Found Classification (v0.53.34)
+- Pattern order in config/bandit.json is critical - first match wins
+- "Model not found in active live catalog" errors → `cooldown-model` (5 minutes, transient) in transientErrors
+- "catalog mismatch" errors → `ban-model` (24 hours, permanent) in permanentErrors
+- `consecutiveCriticalFailuresForBan` should be 5 (matches 5-strike system)
+
 ## Bash Scripts
 - **Port 8080 Conflicts**: Always run `./scripts/free-port-emergency.sh` before restarting if port 8080 is in use (service may be hung)
 - **Service Restart**: Use `./scripts/restart-safe.sh` for safe restarts with port cleanup; `-f` to follow logs; `--no-refresh`/`-n` to skip dashboard refresh; `--dry-run` for verification
