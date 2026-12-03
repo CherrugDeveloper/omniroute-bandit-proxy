@@ -14,7 +14,7 @@
     "xao/grok-3-mini"
   ],
   "punishmentThresholds": {
-    "consecutiveCriticalFailuresForBan": 7,
+    "consecutiveCriticalFailuresForBan": 5,
     "circuitBreakerThreshold": 5,
     "circuitBreakerCooldownMs": 120000,
     "maxTotalFailuresBeforePermanentBan": 15,
@@ -35,9 +35,9 @@
         { "pattern": "timeout", "action": "cooldown-model", "duration": 600000 },
         { "pattern": "No auth provided|Please log in|Playwright is not available|Playwright.*Chromium|Cloudflare Playground needs Playwright|is not configured|missing url or token|browserType.launch|Executable doesn't exist", "action": "cooldown-model", "duration": 60000, "reason": "provider-misconfigured" },
         { "pattern": "ENOENT|spawn.*ENOENT|command not found|CLI not found|bridge sandbox|transport is not configured", "action": "cooldown-model", "duration": 60000, "reason": "provider-misconfigured" },
-        { "pattern": "502|503|504", "action": "cooldown-model", "duration": 60000, "reason": "upstream-error" },
         { "pattern": "502.*timeout|503.*timeout|504 timeout|504 gateway timeout|gateway timeout", "action": "cooldown-model", "duration": 60000, "reason": "gateway-timeout" },
         { "pattern": "502.*high demand|502.*overloaded|502.*temporarily unavailable|503.*high demand|503.*overloaded|503.*temporarily unavailable", "action": "cooldown-model", "duration": 30000, "reason": "upstream-overloaded" },
+        { "pattern": "502|503|504", "action": "cooldown-model", "duration": 60000, "reason": "upstream-error" },
         { "pattern": "5xx|server-error", "action": "cooldown-model", "duration": 30000, "reason": "upstream-error" },
         { "pattern": "rate.?limit|too.?many.?requests|throttled|quota.?exceeded|exhausted", "action": "cooldown-model", "duration": 300000 },
         { "pattern": "429|cooling down", "action": "cooldown-model", "duration": 300000 },
@@ -50,10 +50,10 @@
         { "pattern": "402|insufficient.?funds|credit.?exhausted|payment.?required|billing_error", "action": "flag-provider", "duration": 86400000 },
         { "pattern": "418|anti.abuse", "action": "cooldown-provider", "duration": 3600000 },
         { "pattern": "safeWrite|cannot access safeWrite|safeWrite before initialization|safeWrite is not initialized", "action": "cooldown-model", "duration": 300000, "reason": "safeWrite-init-error" },
+        { "pattern": "Model not found in active live catalog|unknown model|model_?not.?found|invalid model|does not exist|no longer available|not available in active live catalog", "action": "cooldown-model", "duration": 300000, "reason": "model-not-found" },
         { "pattern": "400.*validation|400.*bad request|400.*invalid request|400.*parameter|400.*request.*invalid|400.*missing.*field|400.*invalid.*input", "action": "cooldown-model", "duration": 30000, "reason": "transient-400-error" },
         { "pattern": "^404$", "action": "cooldown-model", "duration": 30000, "reason": "transient-404", "status": 404 },
-        { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 30000, "reason": "stream-error" },
-        { "pattern": "unknown model|model_?not.?found|model not found|invalid model|does not exist|no longer available|not available in active live catalog", "action": "cooldown-model", "duration": 300000, "reason": "model-not-found" }
+        { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 30000, "reason": "stream-error" }
       ],
       "permanentErrors": [
         { "pattern": "account.?(?:disabled|suspended|banned|terminated|closed|deactivated)|organization.?(?:disabled|suspended|banned|deleted|deactivated)|project.?(?:deleted|disabled|suspended)|workspace.?(?:disabled|suspended|deleted)|policy.?violation|provider.?banned|banned|suspended", "action": "ban-provider", "scope": "provider" },
@@ -65,7 +65,7 @@
         { "pattern": "not supported.*(?:image.?block|vision|visual.?input|picture.?format|base64.?image|image.?unsupported)", "action": "ban-model", "scope": "model" },
         { "pattern": "Assignment to constant variable", "action": "ban-model", "scope": "model" },
         { "pattern": "OpenCode's free tier can only be used from within OpenCode", "action": "ban-model", "scope": "model" },
-        { "pattern": "catalog.?mismatch|active live catalog.*empty|no.*models? available", "action": "ban-model", "scope": "model", "reason": "model-not-found" }
+        { "pattern": "catalog.?mismatch|active live catalog.*empty|no models available|no model available", "action": "ban-model", "scope": "model", "reason": "model-not-found" }
       ]
     }
   }

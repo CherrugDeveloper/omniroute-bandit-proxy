@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.34] - 2026-12-03
+
+### Changed
+- **config**: improved error classification patterns for model-not-found errors in `bandit.json`, added specific transient pattern for "Model not found in active live catalog" with 5-minute cooldown, added permanent pattern for "catalog mismatch" errors with 24-hour ban
+
+### Fixed
+- fix(config): adjusted `consecutiveCriticalFailuresForBan` threshold from 7 to 5 to align with 5-strike system for critical failures (403, 429)
+
 ## [0.53.33] - 2026-11-30
 
 ### Fixed
