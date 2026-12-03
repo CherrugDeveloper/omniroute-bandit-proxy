@@ -17,7 +17,12 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
-### v0.53.34 - 2026-12-03
+### v0.53.35 - 2026-12-03
+
+#### Changed
+- **Dashboard**: Updated "Restart & Refresh" quick action to close browser tab and open PWA/dashboard in new tab after service restart (instead of simple location.reload), providing a clean PWA refresh experience
+
+#### v0.53.34 - 2026-12-03
 
 #### Changed
 - **Error Classification**: Improved error classification patterns for model-not-found errors in `config/bandit.json`. Added specific transient pattern for "Model not found in active live catalog" with 5-minute cooldown, added permanent pattern for "catalog mismatch" errors with 24-hour ban. Adjusted `consecutiveCriticalFailuresForBan` threshold from 7 to 5 to align with 5-strike system for critical failures (403, 429).

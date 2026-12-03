@@ -18,6 +18,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Changed
 - **bandit.json**: pattern order optimized - extended timeout patterns (300s) now precede generic timeout patterns (600s) to ensure correct matching
+- **dashboard**: updated "Restart & Refresh" quick action to close browser tab and open PWA/dashboard in new tab after service restart (instead of simple location.reload)
 
 ## [0.53.33] - 2026-11-30
 

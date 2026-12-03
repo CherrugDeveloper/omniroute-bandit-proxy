@@ -1405,7 +1405,7 @@
                 <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
                 <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
                 <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
-                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e ricarica automaticamente la pagina (location.reload) al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
                 <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
                 <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
             </div>
@@ -2397,7 +2397,7 @@
                     }
                 }
 
-                function showToast(message, type = 'info') {
+                function showToast(message, type = 'info', timeout = 4000) {
                     let container = document.getElementById('toast-container');
                     if (!container) {
                         container = document.createElement('div');
@@ -2414,7 +2414,7 @@
                     setTimeout(() => {
                         toast.style.opacity = '0';
                         setTimeout(() => toast.remove(), 300);
-                    }, 4000);
+                    }, timeout);
                 }
 
                 async function quickAction(scriptName, arg = '') {
@@ -6481,6 +6481,79 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
                     await new Promise(r => setTimeout(r, 500));
                 }
                 location.reload();
+            }, 1000);
+        }
+
+        // Helper: open PWA/dashboard in new tab and close current tab
+        function openDashboardAsPWA() {
+            try {
+                // Open dashboard/PWA in new tab
+                const newTab = window.open('/dashboard', '_blank');
+                
+                // Try to close current tab (works if tab was opened via JS, otherwise fails silently)
+                window.close();
+                
+                // If new tab opened but current tab didn't close, show instructions
+                if (newTab && !newTab.closed) {
+                    showToast('✅ Aperta la dashboard. Chiudi questa scheda.', 'info', 5000);
+                }
+            } catch (e) {
+                // window.close() may throw if not allowed
+                console.warn('[Restart] window.close() not allowed, opening new tab only');
+                window.open('/dashboard', '_blank');
+                showToast('✅ Aperta la dashboard in una nuova scheda.', 'info');
+            }
+        }
+
+        async function reloadAfterRestart(scriptName) {
+            console.log('[Restart] Script', scriptName, 'completed — scheduling browser reload');
+            showToast('🔄 Riavvio completato, verifico lo stato del servizio...', 'success');
+            
+            let healthOk = false;
+            let lastError = null;
+            
+            // Retry health check up to 3 times with increasing delays
+            for (let attempt = 1; attempt <= 3; attempt++) {
+                try {
+                    console.log(`[Restart] Health check attempt ${attempt}/3`);
+                    await waitForServiceHealth(30000, 500);
+                    healthOk = true;
+                    console.log('[Restart] Service health check complete');
+                    break;
+                } catch (e) {
+                    lastError = e.message;
+                    console.error(`[Restart] Health check attempt ${attempt} failed:`, e.message);
+                    if (attempt < 3) {
+                        const delay = attempt * 2000; // 2s, 4s
+                        console.log(`[Restart] Retrying in ${delay}ms...`);
+                        await new Promise(r => setTimeout(r, delay));
+                    }
+                }
+            }
+            
+            if (healthOk) {
+                showToast('✅ Servizio pronto, ricarico pagina...', 'success');
+            } else {
+                console.error('[Restart] All health check attempts failed:', lastError);
+                showToast('⚠️ Health check fallito, ricarica forzata...', 'warning');
+            }
+            
+            // Small additional delay for WebSocket connection re-establishment
+            setTimeout(async () => {
+                // If running as PWA in standalone mode, unregister service worker first
+                // This ensures a clean restart of the PWA application
+                if (isPWAStandalone()) {
+                    console.log('[Restart] PWA standalone mode detected, unregistering service worker...');
+                    showToast('🔄 Riavvio PWA in corso...', 'info');
+                    await unregisterServiceWorker();
+                    // Small delay to let unregistration complete
+                    await new Promise(r => setTimeout(r, 500));
+                    location.reload();
+                } else {
+                    // In browser mode: close current tab and open PWA/dashboard in new tab
+                    console.log('[Restart] Opening dashboard as PWA...');
+                    openDashboardAsPWA();
+                }
             }, 1000);
         }
 
