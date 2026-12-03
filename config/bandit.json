@@ -15,9 +15,9 @@
   ],
   "punishmentThresholds": {
     "consecutiveCriticalFailuresForBan": 5,
-    "circuitBreakerThreshold": 5,
+    "circuitBreakerThreshold": 3,
     "circuitBreakerCooldownMs": 120000,
-    "maxTotalFailuresBeforePermanentBan": 15,
+    "maxTotalFailuresBeforePermanentBan": 10,
     "degradationThreshold": 5,
     "groupPunishment": {
       "enabled": true,
@@ -32,13 +32,13 @@
     "rehabilitationPeriodMs": 172800000,
     "classification": {
       "transientErrors": [
-        { "pattern": "timeout", "action": "cooldown-model", "duration": 600000 },
+        { "pattern": "timeout.*300|300.*timeout|request.*timeout.*long|long.*timeout.*response", "action": "cooldown-model", "duration": 300000, "reason": "extended-timeout" },
         { "pattern": "No auth provided|Please log in|Playwright is not available|Playwright.*Chromium|Cloudflare Playground needs Playwright|is not configured|missing url or token|browserType.launch|Executable doesn't exist", "action": "cooldown-model", "duration": 60000, "reason": "provider-misconfigured" },
         { "pattern": "ENOENT|spawn.*ENOENT|command not found|CLI not found|bridge sandbox|transport is not configured", "action": "cooldown-model", "duration": 60000, "reason": "provider-misconfigured" },
         { "pattern": "502.*timeout|503.*timeout|504 timeout|504 gateway timeout|gateway timeout", "action": "cooldown-model", "duration": 60000, "reason": "gateway-timeout" },
         { "pattern": "502.*high demand|502.*overloaded|502.*temporarily unavailable|503.*high demand|503.*overloaded|503.*temporarily unavailable", "action": "cooldown-model", "duration": 30000, "reason": "upstream-overloaded" },
-        { "pattern": "502|503|504", "action": "cooldown-model", "duration": 60000, "reason": "upstream-error" },
-        { "pattern": "5xx|server-error", "action": "cooldown-model", "duration": 30000, "reason": "upstream-error" },
+        { "pattern": "Playwright.*502|Cloudflare.*502|Playwright.*503|Cloudflare.*503|502|503|504", "action": "cooldown-model", "duration": 60000, "reason": "upstream-error" },
+        { "pattern": "400.*validation|400.*bad request|400.*invalid request|400.*parameter|400.*request.*invalid|400.*missing.*field|400.*invalid.*input|400.*rate.*limit|400.*content.*policy|400.*rate.?limit|400.*rate.* exceeded", "action": "cooldown-model", "duration": 30000, "reason": "transient-400-error" },
         { "pattern": "rate.?limit|too.?many.?requests|throttled|quota.?exceeded|exhausted", "action": "cooldown-model", "duration": 300000 },
         { "pattern": "429|cooling down", "action": "cooldown-model", "duration": 300000 },
         { "pattern": "RATE_LIMIT_QUEUE_TIMEOUT|503 queue timeout|queue timeout", "action": "cooldown-model", "duration": 45000 },
@@ -51,9 +51,9 @@
         { "pattern": "418|anti.abuse", "action": "cooldown-provider", "duration": 3600000 },
         { "pattern": "safeWrite|cannot access safeWrite|safeWrite before initialization|safeWrite is not initialized", "action": "cooldown-model", "duration": 300000, "reason": "safeWrite-init-error" },
         { "pattern": "Model not found in active live catalog|unknown model|model_?not.?found|invalid model|does not exist|no longer available|not available in active live catalog", "action": "cooldown-model", "duration": 300000, "reason": "model-not-found" },
-        { "pattern": "400.*validation|400.*bad request|400.*invalid request|400.*parameter|400.*request.*invalid|400.*missing.*field|400.*invalid.*input", "action": "cooldown-model", "duration": 30000, "reason": "transient-400-error" },
         { "pattern": "^404$", "action": "cooldown-model", "duration": 30000, "reason": "transient-404", "status": 404 },
-        { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 30000, "reason": "stream-error" }
+        { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 30000, "reason": "stream-error" },
+        { "pattern": "timeout|ETIMEDOUT|ESOCKTIMEDOUT", "action": "cooldown-model", "duration": 600000 }
       ],
       "permanentErrors": [
         { "pattern": "account.?(?:disabled|suspended|banned|terminated|closed|deactivated)|organization.?(?:disabled|suspended|banned|deleted|deactivated)|project.?(?:deleted|disabled|suspended)|workspace.?(?:disabled|suspended|deleted)|policy.?violation|provider.?banned|banned|suspended", "action": "ban-provider", "scope": "provider" },

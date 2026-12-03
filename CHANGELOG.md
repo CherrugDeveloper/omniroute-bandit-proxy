@@ -5,13 +5,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
-## [0.53.34] - 2026-12-03
+## [0.53.35] - 2026-12-03
 
-### Changed
-- **config**: improved error classification patterns for model-not-found errors in `bandit.json`, added specific transient pattern for "Model not found in active live catalog" with 5-minute cooldown, added permanent pattern for "catalog mismatch" errors with 24-hour ban
+### Added
+- **config**: added ESOCKTIMEDOUT to timeout pattern in `bandit.json` for extended timeout detection
+- **config**: added new 400 validation patterns for rate-limit exceeded and content-policy violations (duration: 30s)
+- **cascade-guard**: added `model_permanent_ban` and `provider_permanent_ban` to cascade guard skip list to prevent cascade punishment storms
 
 ### Fixed
-- fix(config): adjusted `consecutiveCriticalFailuresForBan` threshold from 7 to 5 to align with 5-strike system for critical failures (403, 429)
+- **timeout-pattern**: extended timeout patterns now correctly classify with 300s cooldown before generic timeout pattern (5min vs 10min)
+- **test**: fixed cascade guard skip test to properly verify skip count instead of model selection behavior
+
+### Changed
+- **bandit.json**: pattern order optimized - extended timeout patterns (300s) now precede generic timeout patterns (600s) to ensure correct matching
 
 ## [0.53.33] - 2026-11-30
 

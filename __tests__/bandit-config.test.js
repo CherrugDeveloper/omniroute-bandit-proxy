@@ -178,6 +178,99 @@ describe('Bandit Error Pattern Edge Cases', () => {
 });
 
 /**
+ * Test: Nuovi pattern 400 per errori validation (rate-limit, content-policy, bad request)
+ */
+describe('New 400 Error Patterns', () => {
+    let config;
+
+    before(() => {
+        config = {
+            patterns: {
+                "400.*validation|400.*bad request|400.*invalid request|400.*parameter|400.*request.*invalid|400.*missing.*field|400.*invalid.*input|400.*rate.*limit|400.*content.*policy|400.*rate.?limit|400.*rate.* exceeded": {
+                    "action": "cooldown-model",
+                    "duration": 30000,
+                    "reason": "transient-400-error"
+                }
+            },
+            fallback_action: "cooldown-provider"
+        };
+    });
+
+    it('should classify 400 rate limit errors as transient', () => {
+        const errors = [
+            '400 rate limit exceeded',
+            '400 rate-limit error',
+            '400 rate limit not exceeded'
+        ];
+
+        errors.forEach(error => {
+            const result = classifyError(config, error);
+            assert.strictEqual(result.action, 'cooldown-model',
+                `L'errore "${error}" dovrebbe essere cooldown-model`);
+            assert.strictEqual(result.reason, 'transient-400-error');
+        });
+    });
+
+    it('should classify 400 content policy errors as transient', () => {
+        const errors = [
+            '400 content policy violation',
+            '400 content-policy blocked'
+        ];
+
+        errors.forEach(error => {
+            const result = classifyError(config, error);
+            assert.strictEqual(result.action, 'cooldown-model');
+            assert.strictEqual(result.reason, 'transient-400-error');
+        });
+    });
+});
+
+/**
+ * Test: Nuovo pattern timeout esteso (300s)
+ */
+describe('Extended Timeout Pattern', () => {
+    let config;
+
+    before(() => {
+        config = {
+            patterns: {
+                "timeout.*300|300.*timeout|request.*timeout.*long|long.*timeout.*response": {
+                    "action": "cooldown-model",
+                    "duration": 300000,
+                    "reason": "extended-timeout"
+                },
+                "timeout|ETIMEDOUT": {
+                    "action": "cooldown-model",
+                    "duration": 600000
+                }
+            },
+            fallback_action: "cooldown-provider"
+        };
+    });
+
+    it('should classify extended timeouts with 300s cooldown', () => {
+        const result = classifyError(config, 'timeout 300');
+        assert.strictEqual(result.action, 'cooldown-model');
+        assert.strictEqual(result.cooldownMs, 300000);
+        assert.strictEqual(result.reason, 'extended-timeout');
+    });
+
+    it('should classify regular timeouts with 600s cooldown', () => {
+        const result = classifyError(config, 'timeout');
+        assert.strictEqual(result.action, 'cooldown-model');
+        assert.strictEqual(result.cooldownMs, 600000);
+        assert.strictEqual(result.reason, undefined);
+    });
+
+    it('should classify ETIMEDOUT errors with 600s cooldown', () => {
+        const result = classifyError(config, 'ETIMEDOUT');
+        assert.strictEqual(result.action, 'cooldown-model');
+        assert.strictEqual(result.cooldownMs, 600000);
+        assert.strictEqual(result.reason, undefined);
+    });
+});
+
+/**
  * Test: Configurazione provider limits
  */
 describe('Provider Limits Configuration', () => {
