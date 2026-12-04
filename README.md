@@ -17,6 +17,12 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.36 - 2026-12-04
+
+#### Fixed
+- **bandit.mjs**: removed debug timeout in getMetrics() and exception handler for cleaner error handling
+- **train-daemon.mjs**: improved timeout logging to include actual shutdown reason
+
 ### v0.53.35 - 2026-12-03
 
 #### Changed

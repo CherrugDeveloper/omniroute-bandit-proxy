@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.36] - 2026-12-04
+
+### Fixed
+- **bandit.mjs**: removed debug timeout in getMetrics() and exception handler for cleaner error handling
+- **train-daemon.mjs**: improved timeout logging to include actual shutdown reason
+
 ## [0.53.35] - 2026-12-03
 
 ### Added

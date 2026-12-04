@@ -266,7 +266,7 @@ async function testModel(model) {
         const timeoutCount = timeoutTrackingByProvider[provider];
         const backoffMs = getProviderBackoffMs(provider);
         
-        logAbortInfo(`TIMEOUT per ${model} dopo ${TIMEOUT_MS}ms (${duration}ms total)`, true, 
+        logAbortInfo(`TIMEOUT per ${model} dopo ${TIMEOUT_MS}ms (${duration}ms total)`, true,
           `timeout #${timeoutCount} per provider, backoff ${Math.round(backoffMs/1000)}s`);
         
         // Se 2 timeout consecutivi, aggiungi a skippedProviders
@@ -281,9 +281,10 @@ async function testModel(model) {
           logAbortInfo(`Provider ${provider}: ${TRAIN_MAX_TIMEOUT_SKIP} timeout consecutivi (totale), skip per questo ciclo`, true);
         }
       } else {
-        // Abort manuale (es. shutdown)
-        logAbortInfo(`Abort manuale per ${model} dopo ${duration}ms`, false, 
-          `motivo: ${abortReason || errorMessage}`);
+        // Abort manuale (es. shutdown) - include il motivo reale
+        const shutdownReason = abortReason || (e.name === 'AbortError' ? 'shutdown' : errorMessage);
+        logAbortInfo(`Abort per ${model} dopo ${duration}ms`, false,
+          `motivo: ${shutdownReason || 'signal aborted'}`);
       }
     } else {
       // Errore diverso da abort

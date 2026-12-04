@@ -2862,9 +2862,7 @@ export class DiscountedUCB1Bandit {
   }
 
   getMetrics() {
-                const timeoutId = setTimeout(() => controller.abort(), 30000);
-    
-          let res;
+      let res;
       let models = [];
       try {
         models = (this.db.prepare(
@@ -2904,9 +2902,6 @@ export class DiscountedUCB1Bandit {
         summary.topModel = { id: this._sanitizeModelId(stats.topModel) };
       }
       return { models, providers, summary };
-    } catch (e) {
-      slogError("[BANDIT] Critical error in getMetrics:", e.message);
-      return { models: [], providers: [], summary: { activeCount: 0, avgReward: 0, avgLatencySec: 0, freeActive: 0, topModel: null } };
     }
 
   getAllModels() {
