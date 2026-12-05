@@ -3614,25 +3614,16 @@ process.on("unhandledRejection", (reason) => {
 });
 
 process.on("uncaughtException", (error) => {
-  slogError("[UNCAUGHT EXCEPTION]", error?.message);
-  slogError("[UNCAUGHT EXCEPTION] Stack:", error?.stack);
-  // Non crashare immediatamente: prova a chiudere graceful e riavviare
-  // Un errore in una singola richiesta non deve uccidere l'intero proxy
-  try {
-    if (bandit) bandit.close();
-  } catch (_) {}
-  if (server) {
-    try {
-      server.close(() => {
-        slogInfo("[SHUTDOWN] Server chiuso dopo uncaughtException");
-        process.exit(1);
-      });
-    } catch (_) {
-      process.exit(1);
-    }
-  } else {
-    process.exit(1);
-  }
+  const crashCount = (global.__uncaughtExceptionCount || 0) + 1;
+  global.__uncaughtExceptionCount = crashCount;
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}]`, error?.message);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Stack:`, error?.stack);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Name:`, error?.name);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Code:`, error?.code);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Timestamp:`, new Date().toISOString());
+  // Non terminare il processo: un errore in una singola richiesta non deve uccidere l'intero proxy.
+  // L'errore viene loggato e il server continua a funzionare.
+  // Se si tratta di un errore critico (es. EADDRINUSE), il server.on("error") gestirà l'uscita.
 });
 
 process.on("SIGTERM", () => {
@@ -3696,6 +3687,7 @@ process.on("SIGINT", () => {
 // ========================================
 
 async function startServer() {
+  slogInfo(`[STARTUP] startServer() invocato | PID=${process.pid} | Timestamp=${new Date().toISOString()}`);
   try {
     slogInfo("[INIT] Sincronizzazione modelli in corso...");
     await bandit.fetchAndSyncModels();
@@ -3718,6 +3710,8 @@ async function startServer() {
   server = http.createServer(app);
 
   server.on("error", (err) => {
+    slogError(`[SERVER ERROR] code=${err.code} message=${err.message} port=${PORT} host=127.0.0.1`);
+    slogError(`[SERVER ERROR] Stack:`, err?.stack);
     if (err.code === "EADDRINUSE") {
       slogError(`[FATAL] Porta ${PORT} già in uso. Un'altra istanza è probabilmente ancora attiva.`);
       process.exit(1);
@@ -3733,6 +3727,7 @@ async function startServer() {
     reusePort: true
   }, () => {
     slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
+    slogInfo(`[PROXY] PID: ${process.pid} | Timestamp: ${new Date().toISOString()}`);
   });
 
   // Initialize event buffer from database (for dashboard display)

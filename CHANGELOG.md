@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.38] - 2026-12-05
+
+### Fixed
+- **index.mjs**: removed `process.exit(1)` from `uncaughtException` handler — a single unhandled exception in a request no longer kills the entire proxy server, preventing `ERR_CONNECTION_REFUSED` on dashboard refresh
+
 ## [0.53.37] - 2026-12-05
 
 ### Added

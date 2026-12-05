@@ -4369,6 +4369,9 @@ export class DiscountedUCB1Bandit {
       // Only mark as inactive if daemon record doesn't exist or hasn't been updated in 60s
       // This accounts for normal daemon operation with 30s cycle delays
       if (!daemon || !daemon.updated_at || (now - daemon.updated_at > 60000)) {
+        // DIAGNOSTIC: log stale daemon to validate crash/abort hypothesis
+        const deltaMs = daemon && daemon.updated_at ? (now - daemon.updated_at) : null;
+        slogWarn(`[BANDIT][TRAIN-DIAG] daemon stale: updated_at=${daemon?.updated_at ?? 'null'} now=${now} deltaMs=${deltaMs ?? 'n/a'} statusMessage=${JSON.stringify(statusMessage)}`);
         isTraining = false;
         if (statusMessage === 'Active' || statusMessage.startsWith('Training')) {
           statusMessage = 'Idle (Daemon Inactive)';

@@ -227,7 +227,7 @@ async function testModel(model) {
   const timer = setTimeout(() => {
     timedOut = true;
     abortReason = `Timeout dopo ${TIMEOUT_MS}ms`;
-    controller.abort();
+    controller.abort(new Error(abortReason));
   }, TIMEOUT_MS);
   
   try {
@@ -504,6 +504,8 @@ async function main() {
 }
 
 main().catch(e => {
+  // DIAGNOSTIC: log full error details to validate AbortError crash hypothesis
   console.error("Errore fatale:", e);
+  console.error("[TRAIN-DIAG] name=%s message=%s stack=%s", e?.name, e?.message, e?.stack);
   process.exit(1);
 });
