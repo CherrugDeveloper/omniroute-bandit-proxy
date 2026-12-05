@@ -328,6 +328,16 @@ restart_safe() {
   # Verify service exists
   verify_service_exists || return 1
 
+  # 0.5. Liberazione proattiva della porta se occupata (evita ERR_CONNECTION_REFUSED al refresh)
+  if command -v nc >/dev/null 2>&1; then
+    if nc -z -w1 "$HOST" "$PORT" 2>/dev/null; then
+      log WARN "Porta $PORT occupata, avvio liberazione proattiva prima del restart..."
+      if [ -x "./scripts/free-port-emergency.sh" ]; then
+        ./scripts/free-port-emergency.sh || log WARN "free-port-emergency.sh ha restituito codice non zero, continuo comunque"
+      fi
+    fi
+  fi
+
   # 1. Reset failed state and ensure no active restart job
   log INFO "Reset failed state..."
   run_systemctl reset-failed "$SERVICE" 2>/dev/null || true
