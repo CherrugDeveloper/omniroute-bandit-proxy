@@ -2582,8 +2582,8 @@
                             console.log('[QuickAction] Connection error during restart, triggering reload');
                             reloadAfterRestart(scriptName);
                         } else if (e.message.includes('Failed to fetch') || e.message.includes('network') || e.message.includes('ECONNREFUSED')) {
-                            statusDiv.innerHTML = '<span style="color:#3fb950;">✓ Servizio in riavvio (systemctl restart)... Ricarica tra qualche secondo.</span>';
-                            outputDiv.textContent = 'Il servizio proxy si sta riavviando (es. ' + scriptName + '). La disconnessione momentanea è normale durante il riavvio del demone. Attendi 2-3 secondi e ricarica la pagina.';
+                            statusDiv.innerHTML = '<span style="color:#3fb950;">✓ Servizio in riavvio (restart daemon)... Ricarica tra qualche secondo.</span>';
+                                                        outputDiv.textContent = 'Il servizio proxy si sta riavviando (es. ' + scriptName + '). La disconnessione momentanea è normale durante il riavvio del demone Node.js. Attendi 2-3 secondi e ricarica la pagina.';
                             showToast('✓ Servizio in riavvio (' + actionLabel + ')', 'success');
                         } else {
                             statusDiv.innerHTML = '<span style="color:#f85149;">✗ Errore: ' + escapeHtml(e.message) + '</span>';

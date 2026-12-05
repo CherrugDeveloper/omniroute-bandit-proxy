@@ -9,6 +9,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 - **index.mjs**: removed `process.exit(1)` from `uncaughtException` handler — a single unhandled exception in a request no longer kills the entire proxy server, preventing `ERR_CONNECTION_REFUSED` on dashboard refresh
+- **restart-safe.sh**: complete rewrite to bypass systemd entirely and restart Node.js process directly via `nohup` — prevents systemd from killing the script with SIGKILL and eliminates port 8080 conflicts caused by dashboard refresh
 
 ## [0.53.37] - 2026-12-05
 
