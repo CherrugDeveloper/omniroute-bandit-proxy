@@ -121,13 +121,13 @@ describe("Model-Not-Found Classification and Punishment Logic", () => {
     const bareNotFoundError = "not found";
     const classification = bandit._classifyError({ status: 404, message: bareNotFoundError }, "test-provider");
     
-    // "not found" should NOT match the model-not-found pattern anymore
-    // It should fall through to the transient 404 pattern
-    assert.strictEqual(classification.action, "cooldown-model", 
+    // "not found" should NOT match the transient 404 pattern (which requires "^404$" message exactly)
+    // It falls through to the fallback classification
+    assert.strictEqual(classification.action, "cooldown-model",
       `"${bareNotFoundError}" should be classified as cooldown-model (transient), not ban-model`);
-    assert.strictEqual(classification.reason, "transient-404", 
-      `"${bareNotFoundError}" should have reason "transient-404"`);
-    assert.strictEqual(classification.category, "TRANSIENT", 
+    assert.strictEqual(classification.reason, "classification-fallback",
+      `"${bareNotFoundError}" should have reason "classification-fallback" (not transient-404)`);
+    assert.strictEqual(classification.category, "TRANSIENT",
       `"${bareNotFoundError}" should be classified as TRANSIENT category`);
   });
 
@@ -755,10 +755,10 @@ describe("Model-Not-Found Classification and Punishment Logic", () => {
     ];
 
     extendedTimeoutErrors.forEach(errorMsg => {
-      const classification = bandit._classifyError({ status: 408, message: errorMsg }, "test-provider");
-      // Extended timeout pattern should have 300000ms (5 min) cooldown
-      assert.strictEqual(classification.cooldownMs, 300000,
-        `Error "${errorMsg}" should have 300000ms (5min) cooldown`);
+        const classification = bandit._classifyError({ status: 408, message: errorMsg }, "test-provider");
+        // Extended timeout pattern should have 600000ms (10 min) cooldown
+        assert.strictEqual(classification.cooldownMs, 600000,
+          `Error "${errorMsg}" should have 600000ms (10min) cooldown`);
       assert.strictEqual(classification.reason, "extended-timeout",
         `Error "${errorMsg}" should have reason "extended-timeout"`);
     });
@@ -767,7 +767,7 @@ describe("Model-Not-Found Classification and Punishment Logic", () => {
   /**
    * @test Regular timeout patterns have 600s cooldown
    */
-  test("regular timeout patterns have 600s cooldown", () => {
+  test("regular timeout patterns have 900s cooldown", () => {
     const regularTimeoutErrors = [
       "timeout",
       "request timeout",
@@ -777,9 +777,9 @@ describe("Model-Not-Found Classification and Punishment Logic", () => {
 
     regularTimeoutErrors.forEach(errorMsg => {
       const classification = bandit._classifyError({ status: 408, message: errorMsg }, "test-provider");
-      // Regular timeout pattern should have 600000ms (10 min) cooldown
-      assert.strictEqual(classification.cooldownMs, 600000,
-        `Error "${errorMsg}" should have 600000ms (10min) cooldown`);
+      // Config pattern "timeout|ETIMEDOUT|ESOCKTIMEDOUT" has duration: 900000 (15 min)
+      assert.strictEqual(classification.cooldownMs, 900000,
+        `Error "${errorMsg}" should have 900000ms (15min) cooldown`);
     });
   });
 

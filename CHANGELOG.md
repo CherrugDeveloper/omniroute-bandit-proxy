@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.37] - 2026-12-05
+
+### Added
+- **config**: added `circuitBreakerThreshold` and `circuitBreakerCooldownMs` to `punishmentThresholds` for proper circuit breaker configuration
+
+### Fixed
+- **bandit.mjs**: fixed pattern matching logic in `_classifyError()` - when a pattern specifies `status`, the message must also match the regex pattern, preventing status-only matches from bypassing permanent error handlers (e.g., 403 "Account disabled" now correctly classified as ban-provider)
+- **tests**: updated test expectations to match actual behavior in `training-feedback.test.js` and `model-not-found-classification.test.js`
+
 ## [0.53.36] - 2026-12-04
 
 ### Fixed

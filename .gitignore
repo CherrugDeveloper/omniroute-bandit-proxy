@@ -51,3 +51,11 @@ yarn-error.log*
 .DS_Store
 Thumbs.db
 omniroute.db.backup.20261123_223942
+
+# Backup files
+bandit.db.backup*
+bandit.db.catalog.backup*
+
+# PID files
+*.pid
+train-daemon.pid

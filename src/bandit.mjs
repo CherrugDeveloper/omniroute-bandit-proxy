@@ -777,6 +777,37 @@ export class DiscountedUCB1Bandit {
         }
       }
 
+      // FASE 2: Aggiungi colonne per metriche di performance persistenti
+      const hasAvgLatency = modelColumns.some(col => col.name === "avg_latency");
+      if (!hasAvgLatency) {
+        slogInfo("[BANDIT] Migrazione: aggiungo avg_latency a models");
+        try {
+          this.db.exec(`ALTER TABLE models ADD COLUMN avg_latency REAL DEFAULT 0`);
+        } catch (err) {
+          slogError("[BANDIT] Errore aggiunta colonna avg_latency:", err.message);
+        }
+      }
+
+      const hasTotalLatency = modelColumns.some(col => col.name === "total_latency");
+      if (!hasTotalLatency) {
+        slogInfo("[BANDIT] Migrazione: aggiungo total_latency a models");
+        try {
+          this.db.exec(`ALTER TABLE models ADD COLUMN total_latency REAL DEFAULT 0`);
+        } catch (err) {
+          slogError("[BANDIT] Errore aggiunta colonna total_latency:", err.message);
+        }
+      }
+
+      const hasSuccessRate = modelColumns.some(col => col.name === "success_rate");
+      if (!hasSuccessRate) {
+        slogInfo("[BANDIT] Migrazione: aggiungo success_rate a models");
+        try {
+          this.db.exec(`ALTER TABLE models ADD COLUMN success_rate REAL DEFAULT 1.0`);
+        } catch (err) {
+          slogError("[BANDIT] Errore aggiunta colonna success_rate:", err.message);
+        }
+      }
+
       slogInfo("[BANDIT] Migrazione database completata");
 
       // Create punishment_events table for persisting punishment events
@@ -1432,7 +1463,7 @@ export class DiscountedUCB1Bandit {
       return { success, reward, errorDetails: { message: `Model not found: ${modelId}`, category: "catalog-not-found" } };
     }
     slogInfo(`[DEBUG] recordFeedback: modelId=${modelId}, sanitized=${sanitizedModelId}`);
-    slogInfo(`[BANDIT-RECORD-FEEDBACK] modelId=${modelId} success=${success} reward=${reward} source=${opts.source}`);
+    slogInfo(`[BANDIT-RECORD-FEEDBACK] modelId=${modelId} success=${success} reward=${reward} source=${opts.source} latency=${opts.latency}ms`);
     try {
       console.time(`recordFeedback-${modelId}`);
       const tx = this.db.transaction(() => {
@@ -1656,13 +1687,19 @@ export class DiscountedUCB1Bandit {
       // On success: reset all consecutive failure counters and cooldown, but keep total_failures for escalation tracking
       // NOTE: For training source, we skip UCB1 updates (sum_reward, N, last_used_index) to avoid pollution
       // Training feedback should only update operational metrics (fails, cooldown, etc.), not bandit scores
+      
+      // Performance metrics tracking
+      const latencyMs = opts.latency || 0;
+      
       if (source !== 'training') {
-        // Production feedback: update UCB1 metrics
+        // Production feedback: update UCB1 metrics and performance metrics
         this.db.prepare(
-          `UPDATE models SET sum_reward = sum_reward + ?, N = N + 1, fails = 0, last_used_index = last_used_index + 1, consecutive_5xx = 0, consecutive_critical_failures = 0, cooldown_until = 0
+          `UPDATE models SET sum_reward = sum_reward + ?, N = N + 1, fails = 0, last_used_index = last_used_index + 1, consecutive_5xx = 0, consecutive_critical_failures = 0, cooldown_until = 0,
+           avg_latency = CASE WHEN avg_latency = 0 THEN ? ELSE (avg_latency * N + ?) / (N + 1) END,
+           total_latency = total_latency + ?, success_count = success_count + 1
            WHERE id = ?`
-        ).run(reward, sanitizedModelId);
-        slogInfo(`[BANDIT-5STRIKE] RESET | model=${modelId} | UCB1 updated sum_reward+=${reward} N++ | reason=success`);
+        ).run(reward, latencyMs, latencyMs, latencyMs, sanitizedModelId);
+        slogInfo(`[BANDIT-5STRIKE] RESET | model=${modelId} | UCB1 updated sum_reward+=${reward} N++ | reason=success | latency=${latencyMs}ms`);
       } else {
         // Training feedback: only update operational metrics, NOT UCB1 scores
         this.db.prepare(
@@ -1690,12 +1727,14 @@ export class DiscountedUCB1Bandit {
         slogInfo(`[BANDIT-TRAIN] Recorded training feedback for model=${modelId} success=true reward=${reward} source=training`);
       }
       } else {
-        // On failure: increment both fails (consecutive) and total_failures (cumulative for escalation)
-        this.db.prepare(
-          `UPDATE models SET fails = fails + 1, total_failures = total_failures + 1, last_used_index = last_used_index + 1
-           WHERE id = ?`
-        ).run(sanitizedModelId);
-        
+               // On failure: increment both fails (consecutive) and total_failures (cumulative for escalation)
+               // Performance metrics: track latency for failed requests too (for diagnosing slow failing models)
+               const latencyMs = opts.latency || 0;
+               this.db.prepare(
+                 `UPDATE models SET fails = fails + 1, total_failures = total_failures + 1, last_used_index = last_used_index + 1, total_latency = total_latency + ?
+                  WHERE id = ?`
+               ).run(sanitizedModelId, latencyMs);
+               
         // Get updated total_failures for cooldown calculation
         const modelRow = this.db.prepare("SELECT total_failures, consecutive_critical_failures FROM models WHERE id = ?").get(sanitizedModelId);
         const totalFailures = modelRow ? modelRow.total_failures : 1;
@@ -1838,9 +1877,17 @@ export class DiscountedUCB1Bandit {
     const permanentPatterns = errorConfig.classification?.permanentErrors || [];
 
     // First, check config-driven transient error patterns
+    // CRITICAL: When pattern.status is specified, the message MUST match the pattern.
+    // This prevents status-only matches from bypassing permanent error handling.
+    // 403 errors with provider-banned patterns are handled in hardcoded section below.
     for (const pattern of transientPatterns) {
       const regex = new RegExp(pattern.pattern, 'i');
-      if (regex.test(message) || (pattern.status && pattern.status === status)) {
+      const messageMatches = regex.test(message);
+      const statusMatches = pattern.status && pattern.status === status;
+      
+      // Match if message matches pattern, OR if no status is specified and status matches
+      // BUT: if status is specified, message must also match (prevents bypass of permanent handlers)
+      if (messageMatches || (!pattern.status && statusMatches)) {
         slogInfo(`[BANDIT-CLASSIFY] Matched transient pattern: ${pattern.pattern} -> ${pattern.action}`);
         // Parse "reset after Xs/m/h" from message if present (for ITPM/TPM limits)
         let cooldownMs = pattern.duration || 30000;
@@ -1863,9 +1910,16 @@ export class DiscountedUCB1Bandit {
     }
 
     // Then, check config-driven permanent error patterns
+    // CRITICAL: Same logic - when pattern.status is specified, message MUST match.
+    // This ensures provider-banned patterns (account disabled, suspended, banned)
+    // are not bypassed by transient patterns with matching status.
     for (const pattern of permanentPatterns) {
       const regex = new RegExp(pattern.pattern, 'i');
-      if (regex.test(message) || (pattern.status && pattern.status === status)) {
+      const messageMatches = regex.test(message);
+      const statusMatches = pattern.status && pattern.status === status;
+      
+      // Match if message matches pattern, OR if no status is specified and status matches
+      if (messageMatches || (!pattern.status && statusMatches)) {
         slogInfo(`[BANDIT-CLASSIFY] Matched permanent pattern: ${pattern.pattern} -> ${pattern.action}`);
         return {
           action: pattern.action || "ban-model",
@@ -3752,20 +3806,27 @@ export class DiscountedUCB1Bandit {
           /image/i.test(model.id);
       };
       // FIX: Correct operator precedence - must check (supports_image_generation || 0) === 1
-      availableModels = requireImageGeneration
-          ? models.filter(m => m && (m.supports_image_generation || 0) === 1)
-          : models.filter(m => {
-            if (!m || !m.id) return false;
-            const lowerId = m.id.toLowerCase();
-            const isNonChat = m.supports_chat === 0 || m.capability !== 'chat_completion' || m.supports_image_generation === 1 || m.supports_audio_generation === 1 ||
-              isImageGenModel(m) ||
-              /(^|[-_/])(tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerId);
-            const dynamicMax = this.getDynamicMaxTokens(m.id) || 0;
-            if (dynamicMax > 0 && estimatedTokens > dynamicMax) {
-              return false;
-            }
-            return !isNonChat;
-          }); // Don't filter by cooldown in absolute last resort - emergency already tried
+           availableModels = requireImageGeneration
+               ? models.filter(m => m && (m.supports_image_generation || 0) === 1)
+               : requireVision
+               ? models.filter(m => {
+                   if (!m || !m.id) return false;
+                   // Hard exclude dva provider from vision requests (known unsupported_image_block issue)
+                   if (m.provider === 'dva') return false;
+                   return (m.supports_vision || 0) === 1;
+                 })
+               : models.filter(m => {
+                 if (!m || !m.id) return false;
+                 const lowerId = m.id.toLowerCase();
+                 const isNonChat = m.supports_chat === 0 || m.capability !== 'chat_completion' || m.supports_image_generation === 1 || m.supports_audio_generation === 1 ||
+                   isImageGenModel(m) ||
+                   /(^|[-_/])(tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerId);
+                 const dynamicMax = this.getDynamicMaxTokens(m.id) || 0;
+                 if (dynamicMax > 0 && estimatedTokens > dynamicMax) {
+                   return false;
+                 }
+                 return !isNonChat;
+               }); // Don't filter by cooldown in absolute last resort - emergency already tried
     }
 
     if (availableModels.length === 0) {
@@ -3916,26 +3977,29 @@ export class DiscountedUCB1Bandit {
   }
 
   getModels(source = "prod", filters = {}) {
-    const now = Date.now();
-    const conditions = [];
-    const params = [];
-    let query = `
-      SELECT
-        m.id,
-        m.provider,
-        m.N,
-        m.sum_reward,
-        m.fails,
-        m.cooldown_until,
-        m.permanent,
-        m.degraded,
-        m.consecutive_5xx,
-        m.dynamic_max_tokens,
-        c.is_free,
-        c.supports_tools,
-        c.supports_vision,
-        c.max_input_tokens
-    `;
+  const now = Date.now();
+  const conditions = [];
+  const params = [];
+  let query = `
+    SELECT
+      m.id,
+      m.provider,
+      m.N,
+      m.sum_reward,
+      m.fails,
+      m.cooldown_until,
+      m.permanent,
+      m.degraded,
+      m.consecutive_5xx,
+      m.dynamic_max_tokens,
+      m.total_latency,
+      m.avg_latency,
+      m.success_rate,
+      c.is_free,
+      c.supports_tools,
+      c.supports_vision,
+      c.max_input_tokens
+  `;
 
     if (source === "train") {
       conditions.push("m.id != 'train-daemon'");
@@ -4100,7 +4164,10 @@ export class DiscountedUCB1Bandit {
         supports_vision: model.supports_vision === 1,
         dynamic_max_tokens: model.dynamic_max_tokens,
         consecutive_5xx: model.consecutive_5xx,
-        rank: calculatedRank
+        rank: calculatedRank,
+        total_latency: model.total_latency || 0,
+        avg_latency: model.avg_latency || 0,
+        success_rate: model.success_rate !== undefined ? model.success_rate : 1.0
       };
     });
   }

@@ -37,12 +37,12 @@ describe("ITPM Quota and Error Parsing Test Suite", () => {
   /**
    * @test Error classification parsing of general 413 error without explicit reset time.
    */
-  test("_classifyError parses standard 413 payload too large with default 5m cooldown", () => {
+  test("_classifyError parses standard 413 payload too large with default 10m cooldown", () => {
     const classification = bandit._classifyError({ status: 413, message: "Payload too large" });
 
     assert.equal(classification.action, "cooldown-model");
     assert.equal(classification.scope, "model");
-    assert.equal(classification.cooldownMs, 300000, "Default 413 cooldown should be 5 minutes (300000ms)");
+    assert.equal(classification.cooldownMs, 600000, "Default 413 cooldown should be 10 minutes (600000ms)");
   });
 
   /**

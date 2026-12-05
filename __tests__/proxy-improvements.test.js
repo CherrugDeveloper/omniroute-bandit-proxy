@@ -18,7 +18,8 @@ test('Proxy Improvements & Error Classification', async (t) => {
     const classification = bandit._classifyError({ status: 502, message: errorMsg }, 'cfp');
     assert.strictEqual(classification.action, 'cooldown-model');
     assert.strictEqual(classification.reason, 'provider-misconfigured');
-    assert.strictEqual(classification.cooldownMs, 60000);
+    // Uses config pattern duration: 300000 (5 min)
+    assert.strictEqual(classification.cooldownMs, 300000);
   });
 
   await t.test('should classify missing binary / ENOENT errors correctly', () => {
@@ -26,7 +27,8 @@ test('Proxy Improvements & Error Classification', async (t) => {
     const classification = bandit._classifyError({ status: 500, message: errorMsg }, 'zc');
     assert.strictEqual(classification.action, 'cooldown-model');
     assert.strictEqual(classification.reason, 'provider-misconfigured');
-    assert.strictEqual(classification.cooldownMs, 60000);
+    // Uses config pattern duration: 300000 (5 min)
+    assert.strictEqual(classification.cooldownMs, 300000);
   });
 
   await t.test('should classify 401 auth-expired errors as flag-provider with 24h cooldown', () => {

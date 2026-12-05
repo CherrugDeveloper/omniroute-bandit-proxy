@@ -1357,6 +1357,9 @@
         <button class="tab-btn" data-tab="modes">🧠 Modalità</button>
         <button class="tab-btn" data-tab="providers">📊 Provider Quota</button>
         <button class="tab-btn" data-tab="scripts"><span>🛠️ Scripts Manager</span><span id="scripts-badge" class="badge badge-training" style="display:none; margin-left:4px;">● RUNNING</span></button>
+        <button class="tab-btn" data-tab="performance">⚡ Performance</button>
+        <button class="tab-btn" data-tab="capabilities">🖼️ Capabilities</button>
+        <button class="tab-btn" data-tab="security">🛡️ Security</button>
     </div>
 
     <div id="tab-logs" class="tab-content active">
@@ -1502,6 +1505,8 @@
                         <th data-sort="N" class="mono" style="width: 40px;">N</th>
                         <th data-sort="avg" class="mono" style="width: 80px; white-space: normal;">Avg Reward</th>
                         <th data-sort="fails" style="width: 50px;">Fails</th>
+                        <th data-sort="latency" class="mono" style="width: 60px; white-space: normal;">Latency (s)</th>
+                        <th data-sort="successRate" class="mono" style="width: 60px; white-space: normal;">Success %</th>
                         <th style="width: 100px;">Stato</th>
                         <th style="width: 50px;">Free</th>
                         <th style="width: 50px;">Paid</th>
@@ -1542,6 +1547,8 @@
                         <th data-sort="N" class="mono" style="width: 40px;">N</th>
                         <th data-sort="avg" class="mono" style="width: 80px; white-space: normal;">Avg Reward</th>
                         <th data-sort="fails" style="width: 50px;">Fails</th>
+                        <th data-sort="latency" class="mono" style="width: 60px; white-space: normal;">Latency (s)</th>
+                        <th data-sort="successRate" class="mono" style="width: 60px; white-space: normal;">Success %</th>
                         <th style="width: 100px;">Stato</th>
                         <th style="width: 50px;">Free</th>
                         <th style="width: 50px;">Paid</th>
@@ -1661,6 +1668,103 @@
             </div>
         </div>
 
+    </div>
+
+    <div id="tab-performance" class="tab-content">
+        <div class="filter-bar" id="performance-filter-form" style="margin-bottom:15px;">
+            <input type="text" class="filter-input" id="performance-filter-search" placeholder="🔍 Cerca per modello/provider...">
+            <select class="filter-input" id="performance-filter-mode">
+                <option value="">Tutti i modi</option>
+                <option value="code">Code</option>
+                <option value="reasoning">Reasoning</option>
+                <option value="general">General</option>
+                <option value="summarizer">Summarizer</option>
+            </select>
+            <select class="filter-input" id="performance-filter-provider">
+                <option value="">Tutti i provider</option>
+                <!-- Popolato da /v1/providers -->
+            </select>
+            <button id="performance-reset-filters" class="btn">Reset filtri</button>
+        </div>
+        <div class="table-wrapper" style="max-height: 400px; overflow-y: auto;">
+            <table style="width: 100%; table-layout: fixed;">
+                <thead>
+                    <tr style="border-bottom: 1px solid #30363d; background:#161b22;">
+                        <th style="padding: 6px 8px; width: 50px;">#</th>
+                        <th style="padding: 6px 8px; width: 180px;">Modello ID</th>
+                        <th style="padding: 6px 8px; width: 100px;">Provider</th>
+                        <th style="padding: 6px 8px; width: 70px;">Modalità</th>
+                        <th style="padding: 6px 8px; width: 60px; text-align: center;" title="Numero di richieste soddisfatte">N</th>
+                        <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Reward medio (valore UCB1)">Avg Reward</th>
+                        <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Tasso di successo (%)">Success Rate</th>
+                        <th style="padding: 6px 8px; width: 80px; text-align: center;" title="Latency media in ms">Avg Latency</th>
+                        <th style="padding: 6px 8px; width: 60px; text-align: center;">UCB1 Score</th>
+                    </tr>
+                </thead>
+                <tbody id="performance-table-body">
+                    <tr><td colspan="9" style="text-align:center; color:#8b949e; padding:20px;">Caricamento performance in corso...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="tab-capabilities" class="tab-content">
+        <div class="filter-bar" id="capabilities-filter-form" style="margin-bottom:15px;">
+            <input type="text" class="filter-input" id="capabilities-filter-search" placeholder="🔍 Cerca per modello/provider...">
+            <label style="display:flex; align-items:center; gap:6px; padding:2px 8px; background:#30363d; border-radius:4px; font-size:12px;">
+                <input type="checkbox" id="cap-filter-image" checked style="width:16px; height:16px;">
+                <span>Imagen generation</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; padding:2px 8px; background:#30363d; border-radius:4px; font-size:12px;">
+                <input type="checkbox" id="cap-filter-vision" checked style="width:16px; height:16px;">
+                <span>Vision</span>
+            </label>
+            <button id="capabilities-reset-filters" class="btn">Reset filtri</button>
+        </div>
+        <div class="table-wrapper" style="max-height: 400px; overflow-y: auto;">
+            <table style="width: 100%; table-layout: fixed;">
+                <thead>
+                    <tr style="border-bottom: 1px solid #30363d; background:#161b22;">
+                        <th style="padding: 6px 8px; width: 180px;">Modello ID</th>
+                        <th style="padding: 6px 8px; width: 100px;">Provider</th>
+                        <th style="padding: 6px 8px; width: 50px; text-align: center;">Imgen</th>
+                        <th style="padding: 6px 8px; width: 50px; text-align: center;">Vision</th>
+                        <th style="padding: 6px 8px; width: 80px;">Capabilities</th>
+                        <th style="padding: 6px 8px; width: 100px;">Modalità supportate</th>
+                    </tr>
+                </thead>
+                <tbody id="capabilities-table-body">
+                    <tr><td colspan="6" style="text-align:center; color:#8b949e; padding:20px;">Caricamento capabilities in corso...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div id="tab-security" class="tab-content">
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px; margin-bottom:15px;">
+            <h3 style="margin:0 0 12px 0; color:#58a6ff; font-size:15px; display:flex; align-items:center; gap:8px;">
+                <span>🛡️</span> Sistema di Sicurezza Bandit
+            </h3>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <div>
+                    <h4 style="margin:0 0 8px 0; color:#c9d1d9; font-size:13px;">Stato Punizioni</h4>
+                    <div id="security-punishment-status" style="background:#0d1117; border:1px solid #30363d; border-radius:4px; padding:8px; font-size:12px; color:#8b949e;">
+                        <div style="display:flex; gap:15px; flex-wrap:wrap;">
+                            <span>Modelli in cooldown: <strong id="security-cooldown-count">0</strong></span>
+                            <span>Modelli bannati: <strong id="security-banned-count">0</strong></span>
+                            <span>Provider in attesa: <strong id="security-attention-count">0</strong></span>
+                        </div>
+                    </div>
+                </div>
+                <div>
+                    <h4 style="margin:0 0 8px 0; color:#c9d1d9; font-size:13px;">Azioni di Ricarica</h4>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset completo statistiche e log">🗑️ Reset Completo</button>
+                        <button class="btn btn-sm" onclick="fetchConsideration()" title="Aggiorna considerazioni UCB1">🔄 Aggiorna UCB1</button>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <div id="tab-consideration" class="tab-content">
@@ -2620,7 +2724,7 @@
                 renderAll();
             }
         });
-        const validTabs = ['logs', 'models', 'train', 'modes', 'providers', 'scripts', 'consideration'];
+        const validTabs = ['logs', 'models', 'train', 'modes', 'providers', 'scripts', 'consideration', 'performance', 'capabilities', 'security'];
 
         function toggleTopSpecWidget() {
             const content = document.getElementById('top-spec-content');
@@ -2693,6 +2797,30 @@
                 fetchConsideration();
             } else if (tabName === 'scripts') {
                 loadScripts();
+            } else if (tabName === 'performance') {
+                // Load providers for filter dropdown
+                fetch('/v1/providers')
+                    .then(r => r.json())
+                    .then(providers => {
+                        const select = document.getElementById('performance-filter-provider');
+                        if (select) {
+                            select.innerHTML = '<option value="">Tutti i provider</option>' +
+                                providers.map(p => `<option value="${escapeHtml(p.name || p)}">${escapeHtml(p.name || p)}</option>`).join('');
+                        }
+                    });
+                renderPerformanceTab();
+            } else if (tabName === 'capabilities') {
+                fetch('/v1/providers')
+                    .then(r => r.json())
+                    .then(providers => {
+                        const select = document.getElementById('capabilities-filter-provider');
+                        if (select) {
+                            select.innerHTML = '<option value="">Tutti i provider</option>' +
+                                providers.map(p => `<option value="${escapeHtml(p.name || p)}">${escapeHtml(p.name || p)}</option>`).join('');
+                        }
+                    });
+            } else if (tabName === 'security') {
+                renderSecurityTab();
             }
 
             // Always refresh stats when switching tabs
@@ -2821,6 +2949,134 @@
                     switchTab(getInitialTab(), false);
                     refreshAll();
                 });
+
+        // === New Tabs: Performance, Capabilities, Security ===
+        function renderPerformanceTab() {
+            const tbody = document.getElementById('performance-table-body');
+            if (!tbody) return;
+
+            fetch('/v1/models/performance')
+                .then(r => r.json())
+                .then(data => {
+                    if (!Array.isArray(data) || data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:#8b949e; padding:20px;">Nessun modello con dati di performance disponibili</td></tr>';
+                        return;
+                    }
+
+                    const filteredData = data.filter(m => {
+                        const modeFilter = document.getElementById('performance-filter-mode')?.value;
+                        const providerFilter = document.getElementById('performance-filter-provider')?.value;
+                        const searchFilter = document.getElementById('performance-filter-search')?.value.toLowerCase();
+
+                        if (modeFilter && m.mode !== modeFilter) return false;
+                        if (providerFilter && m.provider !== providerFilter) return false;
+                        if (searchFilter && !m.id.toLowerCase().includes(searchFilter)) return false;
+                        return true;
+                    });
+
+                    tbody.innerHTML = filteredData.map((m, i) => {
+                        const ucb1Score = m.ucb1_score || 0;
+                        const avgLatency = m.avg_latency || 0;
+                        const successRate = m.success_rate || 0;
+                        const avgReward = m.avg_reward || 0;
+
+                        return `<tr>
+                            <td style="padding:6px; text-align:center;">${i + 1}</td>
+                            <td style="padding:6px; font-family:monospace;">${escapeHtml(m.id || '-')}</td>
+                            <td style="padding:6px;">${escapeHtml(m.provider || '-')}</td>
+                            <td style="padding:6px; text-align:center;">${escapeHtml(m.mode || '-')}</td>
+                            <td style="padding:6px; text-align:center;">${m.n || 0}</td>
+                            <td style="padding:6px; text-align:center; color:#58a6ff;">${avgReward.toFixed(4)}</td>
+                            <td style="padding:6px; text-align:center; color:#3fb950;">${(successRate * 100).toFixed(1)}%</td>
+                            <td style="padding:6px; text-align:center; color:#f0883e;">${avgLatency.toFixed(0)}ms</td>
+                            <td style="padding:6px; text-align:center;"><span style="background:#21262d; padding:2px 6px; border-radius:4px; font-size:11px;">${ucb1Score.toFixed(4)}</span></td>
+                        </tr>`;
+                    }).join('');
+                })
+                .catch(err => {
+                    tbody.innerHTML = `<tr><td colspan="9" style="text-align:center; color:#f85149; padding:20px;">Errore caricamento: ${escapeHtml(err.message)}</td></tr>`;
+                });
+        }
+
+        function renderCapabilitiesTab() {
+            const tbody = document.getElementById('capabilities-table-body');
+            if (!tbody) return;
+
+            fetch('/v1/models/capabilities')
+                .then(r => r.json())
+                .then(data => {
+                    if (!Array.isArray(data) || data.length === 0) {
+                        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#8b949e; padding:20px;">Nessun modello con capabilities disponibili</td></tr>';
+                        return;
+                    }
+
+                    const filteredData = data.filter(m => {
+                        const imgFilter = document.getElementById('cap-filter-image')?.checked !== false;
+                        const visionFilter = document.getElementById('cap-filter-vision')?.checked !== false;
+                        const searchFilter = document.getElementById('capabilities-filter-search')?.value.toLowerCase();
+
+                        const hasImg = !imgFilter || m.capabilities?.image_generation;
+                        const hasVision = !visionFilter || m.capabilities?.vision;
+
+                        if (searchFilter && !m.id.toLowerCase().includes(searchFilter)) return false;
+                        return hasImg && hasVision;
+                    });
+
+                    tbody.innerHTML = filteredData.map(m => {
+                        const hasImg = m.capabilities?.image_generation;
+                        const hasVision = m.capabilities?.vision;
+                        const capsCount = [
+                            hasImg && 'Imgen',
+                            hasVision && 'Vision',
+                            m.capabilities?.function_calling && 'Func',
+                            m.capabilities?.reasoning && 'Reason',
+                            m.capabilities?.web_search && 'Web'
+                        ].filter(Boolean).join(', ') || 'Base';
+
+                        const modes = Object.entries(m.modes || {})
+                            .filter(([_, v]) => v)
+                            .map(([k]) => k.charAt(0).toUpperCase() + k.slice(1))
+                            .join(', ') || '-';
+
+                        return `<tr>
+                            <td style="padding:6px; font-family:monospace;">${escapeHtml(m.id || '-')}</td>
+                            <td style="padding:6px;">${escapeHtml(m.provider || '-')}</td>
+                            <td style="padding:6px; text-align:center;">${hasImg ? '✅' : '❌'}</td>
+                            <td style="padding:6px; text-align:center;">${hasVision ? '✅' : '❌'}</td>
+                            <td style="padding:6px;">${capsCount}</td>
+                            <td style="padding:6px;">${modes}</td>
+                        </tr>`;
+                    }).join('');
+                })
+                .catch(err => {
+                    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:#f85149; padding:20px;">Errore caricamento: ${escapeHtml(err.message)}</td></tr>`;
+                });
+        }
+
+        function renderSecurityTab() {
+            fetch('/v1/dashboard/security')
+                .then(r => r.json())
+                .then(data => {
+                    document.getElementById('security-cooldown-count').textContent = data.cooldown_count || 0;
+                    document.getElementById('security-banned-count').textContent = data.banned_count || 0;
+                    document.getElementById('security-attention-count').textContent = data.attention_count || 0;
+                })
+                .catch(err => console.error('Security tab error:', err));
+        }
+
+        // Reset filters for new tabs
+        document.getElementById('performance-reset-filters')?.addEventListener('click', () => {
+            document.getElementById('performance-filter-search').value = '';
+            document.getElementById('performance-filter-mode').value = '';
+            document.getElementById('performance-filter-provider').value = '';
+        });
+
+        document.getElementById('capabilities-reset-filters')?.addEventListener('click', () => {
+            document.getElementById('capabilities-filter-search').value = '';
+            document.getElementById('cap-filter-image').checked = true;
+            document.getElementById('cap-filter-vision').checked = true;
+        });
+
         // === Changelog rendering ===
         function extractFirstVersion(md) {
             const m = md.match(/^##\s+\[?(v?[\d.]+)\]?/m);
@@ -3585,14 +3841,26 @@
             const score = m.score === Infinity ? '∞' : (m.score == null || isNaN(m.score) ? '—' : Number(m.score).toFixed(3));
             const safe = escapeHtml(m.id);
             
+            // Nuove metriche di performance
+            const totalLatency = Number(m.total_latency) || 0;
+            const avgLatency = Number(m.avg_latency) || (n > 0 ? (totalLatency / n / 1000) : 0); // Converti ms in secondi
+            const successRate = m.success_rate !== undefined ? Number(m.success_rate) : 0;
+            const latencySec = avgLatency.toFixed(2);
+            const successPct = Number((successRate * 100) || 0).toFixed(1);
+            
+            // Colori per metriche di performance
+            const latencyColor = avgLatency < 5 ? '#3fb950' : avgLatency < 10 ? '#d29922' : '#f85149';
+            const successColor = successRate >= 0.8 ? '#3fb950' : successRate >= 0.5 ? '#d29922' : '#f85149';
+            
             const key = m.provider + '::' + m.id;
             if (prevModelStats[key]) {
                 const prevN = prevModelStats[key].N || 0;
+                const prevAvg = prevModelStats[key].avg || 0;
                 if (n > prevN) {
                     // Note: actual DOM element will be highlighted after render
                 }
             }
-            prevModelStats[key] = { N: n };
+            prevModelStats[key] = { N: n, avg: avg };
 
             const isBanned = Number(m.permanent) === 1;
             const isDegraded = Number(m.degraded) === 1;
@@ -3639,6 +3907,8 @@
                 '<td class="mono ok">' + n.toFixed(1) + '</td>' +
                 '<td class="mono ok">' + avg.toFixed(3) + '</td>' +
                 '<td>' + (fails > 0 ? '<span class="err">' + fails + '</span>' : '<span class="muted">0</span>') + '</td>' +
+                '<td class="mono" style="color:' + latencyColor + '">' + latencySec + '</td>' +
+                '<td class="mono" style="color:' + successColor + '">' + successPct + '%</td>' +
                 '<td>' + badge(m) + '</td>' +
                 '<td style="text-align:center">' + freeBadge + '</td>' +
                 '<td style="text-align:center">' + paidBadge + '</td>' +
