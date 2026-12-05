@@ -65,6 +65,11 @@ This file provides guidance to agents when working with code in this repository.
 - Token estimation = 4 chars/token
 - Fallback chain in `config/bandit.json` **bypasses UCB1**
 
+## Server Resilience (Non-Obvious)
+- `uncaughtException` handler does **NOT** call `process.exit(1)` (v0.53.38) — a single unhandled exception in a request must never kill the whole proxy; it is only logged. Only `server.on("error")` (e.g. `EADDRINUSE`) exits the process.
+- `uncaughtException` logs a crash counter (`global.__uncaughtExceptionCount`), timestamp, error name/code and stack — use these to diagnose `ERR_CONNECTION_REFUSED` on dashboard refresh.
+- `unhandledRejection` is also non-fatal; counter resets after 60s.
+
 ## Profile Bias
 - `profileMultiplier` applies to UCB1 score; multipliers stack
 

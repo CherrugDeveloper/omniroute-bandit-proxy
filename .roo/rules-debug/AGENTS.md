@@ -20,5 +20,9 @@ Non-obvious, project-specific guidance for debugging.
 - `SESSION_TTL_MS` = 30m; `STREAM_IDLE_MS` = 60s (resets on any chunk/heartbeat).
 - Fallback chain in `config/bandit.json` **bypasses UCB1**.
 
+## Server Resilience
+- `uncaughtException` does **NOT** exit the process (v0.53.38) — it only logs (crash counter, timestamp, name/code, stack). `ERR_CONNECTION_REFUSED` on refresh is therefore NOT caused by a single request exception; only `server.on("error")` (EADDRINUSE) exits.
+- `unhandledRejection` is non-fatal; counter resets after 60s.
+
 ## Quota
 - Provider-level quota with atomic minute+day window check; background roller runs every 60s even without requests.
