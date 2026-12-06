@@ -3709,15 +3709,23 @@ async function startServer() {
   // Usa listen con opzioni oggetto per abilitare reusePort al momento del bind
   server = http.createServer(app);
 
+  let serverCrashCount = 0;
   server.on("error", (err) => {
-    slogError(`[SERVER ERROR] code=${err.code} message=${err.message} port=${PORT} host=127.0.0.1`);
-    slogError(`[SERVER ERROR] Stack:`, err?.stack);
+    serverCrashCount++;
+    slogError(`[SERVER ERROR #${serverCrashCount}] code=${err.code} message=${err.message} port=${PORT} host=127.0.0.1`);
+    slogError(`[SERVER ERROR #${serverCrashCount}] Stack:`, err?.stack);
     if (err.code === "EADDRINUSE") {
-      slogError(`[FATAL] Porta ${PORT} già in uso. Un'altra istanza è probabilmente ancora attiva.`);
+      slogError(`[FATAL #${serverCrashCount}] Porta ${PORT} già in uso. Un'altra istanza è probabilmente ancora attiva.`);
       process.exit(1);
     } else {
-      slogError("[FATAL] Errore server:", err);
-      process.exit(1);
+      // Non chiudere il processo per errori non critici: un singolo errore non deve uccidere il proxy.
+      // Se gli errori sono troppi (>5 in breve tempo), allora c'è un bug serio → crash pulito.
+      if (serverCrashCount > 5) {
+        slogError(`[FATAL #${serverCrashCount}] Troppi errori server, disabilito ulteriore gestione per evitare crash loop`);
+        process.exit(1);
+      }
+      // Reset contatore dopo 30s senza errori
+      setTimeout(() => { serverCrashCount = 0; }, 30000).unref();
     }
   });
 

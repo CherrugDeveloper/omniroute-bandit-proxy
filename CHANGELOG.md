@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.40] - 2026-12-06
+
+### Fixed
+- **index.mjs**: fixed `server.on("error")` handler to not call `process.exit(1)` for non-critical errors — a single server error no longer kills the entire proxy server, preventing `ERR_CONNECTION_REFUSED` on dashboard refresh. Added crash counter with threshold (5 errors) to prevent crash loops while maintaining stability.
+
 ## [0.53.39] - 2026-12-06
 
 ### Fixed
