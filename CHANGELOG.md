@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.41] - 2026-12-06
+
+### Fixed
+- **train-daemon.mjs**: fixed 404 error handling to align with `config/bandit.json` — 404 errors are now treated as transient errors with 2-minute cooldown instead of permanent bans, preventing unintended model bans when catalog sync fails or temporarily unavailable models return 404 during training
+
 ## [0.53.40] - 2026-12-06
 
 ### Fixed

@@ -17,6 +17,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.41 - 2026-12-06
+
+#### Fixed
+- **train-daemon.mjs**: fixed 404 error handling to align with `config/bandit.json` — 404 errors are now treated as transient errors with 2-minute cooldown instead of permanent bans, preventing unintended model bans when catalog sync fails or temporarily unavailable models return 404 during training
+
 ### v0.53.38 - 2026-12-05
 
 #### Fixed
