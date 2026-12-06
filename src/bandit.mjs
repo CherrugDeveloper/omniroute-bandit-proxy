@@ -78,6 +78,12 @@ export class DiscountedUCB1Bandit {
     // Cascade guard counters for monitoring
     this.cascadeGuardSkipCount = 0;
     this.cascadeGuardApplyCount = 0;
+    // Cache for prepared statements to avoid repeated preparation
+    this._stmtCache = new Map();
+    // Cache for error classification regex patterns
+    this._regexCache = new Map();
+    // Cache for getModelsSummary results (30s TTL)
+    this._summaryCache = { at: 0, data: null };
     this.pruneModels();
   }
 
@@ -4174,6 +4180,15 @@ export class DiscountedUCB1Bandit {
 
   getModelsSummary(source = "prod") {
     const now = Date.now();
+    const CACHE_TTL_MS = 30000; // 30 second cache
+
+    // Check cache first
+    if (this._summaryCache.data && (now - this._summaryCache.at) < CACHE_TTL_MS) {
+      const cachedKey = source;
+      if (this._summaryCache.data.key === cachedKey) {
+        return this._summaryCache.data.result;
+      }
+    }
 
     // Use catalog as base so ALL catalog models (even uninitialized in models table) are counted
     // Treat NULL permanent as 0 for banned checks.
@@ -4315,7 +4330,7 @@ export class DiscountedUCB1Bandit {
     const attentionResult = attentionStmt.all(...params);
     const attention = attentionResult[0].count;
 
-    return {
+    const result = {
       total,
       active,
       cooldown,
@@ -4324,6 +4339,11 @@ export class DiscountedUCB1Bandit {
       attention,
       byProvider
     };
+
+    // Cache the result
+    this._summaryCache = { at: now, key: source, data: result };
+
+    return result;
   }
 
   getProviders() {
@@ -4603,8 +4623,19 @@ export function classifyError(config, error) {
   const patterns = config.patterns || {};
   const fallbackAction = getFallbackAction(config);
   
+  // Use a module-level regex cache for performance
+  if (!global.__errorRegexCache) {
+    global.__errorRegexCache = new Map();
+  }
+  const regexCache = global.__errorRegexCache;
+  
   for (const [patternKey, actionConfig] of Object.entries(patterns)) {
-    const regex = new RegExp(patternKey, 'i');
+    // Cache compiled regex to avoid repeated RegExp construction
+    let regex = regexCache.get(patternKey);
+    if (!regex) {
+      regex = new RegExp(patternKey, 'i');
+      regexCache.set(patternKey, regex);
+    }
     if (regex.test(message)) {
       return {
         action: actionConfig.action || fallbackAction,

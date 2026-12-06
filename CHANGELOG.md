@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.42] - 2026-12-06
+
+### Performance
+- **bandit.mjs**: Added 30-second cache for `getModelsSummary()` results, reducing database query load for repeated calls with the same source parameter
+- **bandit.mjs**: Implemented global regex cache in `classifyError()` function, pre-compiling and reusing regex patterns to avoid repeated RegExp object construction on each error classification
+
+### Fixed
+- Added statement cache infrastructure (`_stmtCache`, `_regexCache`) in constructor for future SQL statement reuse optimization
+
 ## [0.53.41] - 2026-12-06
 
 ### Fixed
