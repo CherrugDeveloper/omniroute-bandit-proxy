@@ -448,15 +448,24 @@ async function main() {
           if (result.status === 404) {
             consecutive404++;
             skippedProviders.add(model);
+            // 404 is a transient error per config/bandit.json - apply 2min cooldown, NOT permanent ban
+            // FIX: Removed permanent ban for 404 to align with transient error classification
             try {
               const db = new Database(DB_PATH, { readonly: false });
+              const cooldownMs = 120000; // 2 minutes, matches config/bandit.json transient-404
+              const cooldownUntil = Date.now() + cooldownMs;
               db.prepare(`
-                INSERT INTO models (id, provider, permanent, banned_since, N, sum_reward, fails, cooldown_until, last_used_index)
-                VALUES (?, ?, 1, ?, 0, 0, 1, 0, 0)
-                ON CONFLICT(id) DO UPDATE SET permanent = 1, banned_since = COALESCE(banned_since, ?), fails = fails + 1
-              `).run(model, provider, Date.now(), Date.now());
+                INSERT OR IGNORE INTO models (id, provider, permanent, banned_since, N, sum_reward, fails, cooldown_until, last_used_index)
+                VALUES (?, ?, 0, 0, 0, 0, 1, ?, 0)
+              `).run(model, provider, cooldownUntil);
+              db.prepare(`
+                UPDATE models SET
+                  fails = fails + 1,
+                  cooldown_until = CASE WHEN cooldown_until = 0 OR cooldown_until < ? THEN ? ELSE cooldown_until END
+                WHERE id = ?
+              `).run(cooldownUntil, cooldownUntil, model);
               db.close();
-              log(`  🔒 Modello ${model} restituito 404 permanentemente: marcato come permanent=1`);
+              log(`  ⏳ Modello ${model} restituito 404: applicato cooldown 2min (transient error, non ban permanente)`);
             } catch (e) {
               // ignore db error
             }
