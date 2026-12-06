@@ -19,6 +19,12 @@ import { createPunishmentEvents, formatEventPayload, initializeEventBuffer, getE
 import { getStatsAggregator, shutdownStatsAggregator } from "./stats-aggregator.mjs";
 import { initializePrefetch } from "./model-prefetch.mjs";
 EventEmitter.defaultMaxListeners = 50;
+
+// Pre-compiled regex patterns for static fallback model filtering
+// Used in fallback loop to efficiently filter out non-viable fallback models
+// These patterns identify non-chat models (image generation, audio, embeddings, etc.)
+const NON_CHAT_FALLBACK_PATTERN = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i;
+const IMAGE_MODEL_FALLBACK_PATTERN = /image/i;
 // Define ES module __dirname and __filename at the top (before they are used)
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -2522,8 +2528,10 @@ app.post(["/v1/chat/completions", "/chat/completions"], async (req, res) => {
   // Monitored models = models in the `models` table (learned/observed models)
   // Catalog models = total models in catalog table
   // This ensures we only enable affinity when we have enough models monitored
-  const monitoredCount = bandit.db.prepare("SELECT COUNT(*) as total FROM models").get().total;
-  const catalogCount = bandit.db.prepare("SELECT COUNT(*) as total FROM catalog").get().total;
+  // Optimized: single query instead of two separate COUNT queries
+  const counts = bandit.db.prepare("SELECT SUM(CASE WHEN t='models' THEN 1 ELSE 0 END) as monitored, SUM(CASE WHEN t='catalog' THEN 1 ELSE 0 END) as catalog FROM (SELECT 'models' as t FROM models UNION ALL SELECT 'catalog' as t FROM catalog)").get();
+  const monitoredCount = counts.monitored;
+  const catalogCount = counts.catalog;
   if (monitoredCount < catalogCount) {
     sessionKey = null;
     slogInfo(`[AFFINITY DISABLE] Monitored models (${monitoredCount}) < catalog models (${catalogCount}), bypassing session affinity`);
@@ -2759,8 +2767,8 @@ trackRequestUpdate(requestId, {
                 const lowerFallbackId = fallbackModel.toLowerCase();
                 const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                   lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
-                  /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
-                  /image/i.test(lowerFallbackId);
+                  NON_CHAT_FALLBACK_PATTERN.test(lowerFallbackId) ||
+                  IMAGE_MODEL_FALLBACK_PATTERN.test(lowerFallbackId);
                 if (isNonChatFallback) {
                   slogInfo(`[FALLBACK] Skipping fallback model ${fallbackModel}: non-chat / image / audio / embedding model`);
                   continue;
@@ -2790,8 +2798,8 @@ trackRequestUpdate(requestId, {
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
-                      /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
-                      /image/i.test(lowerFallbackId);
+                      NON_CHAT_FALLBACK_PATTERN.test(lowerFallbackId) ||
+                      IMAGE_MODEL_FALLBACK_PATTERN.test(lowerFallbackId);
                     if (isNonChatFallback) continue;
         
                     slogWarn(`[FALLBACK] Emergency relaxation: bypassing tool requirement for fallback model ${fallbackModel}`);
@@ -2825,8 +2833,8 @@ trackRequestUpdate(requestId, {
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
-                      /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
-                      /image/i.test(lowerFallbackId);
+                      NON_CHAT_FALLBACK_PATTERN.test(lowerFallbackId) ||
+                      IMAGE_MODEL_FALLBACK_PATTERN.test(lowerFallbackId);
                     if (isNonChatFallback) {
                       slogInfo(`[FALLBACK] Pass 3: Skipping non-chat/image fallback model ${fallbackModel}`);
                       continue;
@@ -2862,8 +2870,8 @@ trackRequestUpdate(requestId, {
                     const lowerFallbackId = fallbackModel.toLowerCase();
                     const isNonChatFallback = (modelInfoCap && (modelInfoCap.supports_chat === 0 || modelInfoCap.capability !== 'chat_completion' || modelInfoCap.supports_image_generation === 1 || modelInfoCap.supports_audio_generation === 1)) ||
                       lowerFallbackId.startsWith('aihorde/') || lowerFallbackId.includes('aihorde') ||
-                      /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerFallbackId) ||
-                      /image/i.test(lowerFallbackId);
+                      NON_CHAT_FALLBACK_PATTERN.test(lowerFallbackId) ||
+                      IMAGE_MODEL_FALLBACK_PATTERN.test(lowerFallbackId);
                     if (isNonChatFallback) {
                       slogInfo(`[FALLBACK] Pass 4: Skipping non-chat/image fallback model ${fallbackModel}`);
                       continue;

@@ -15,6 +15,68 @@ import { info as slogInfo, error as slogError } from "./structured-logger.mjs";
 import { EventEmitter } from 'node:events';
 
 /**
+ * Fast circular buffer O(1) implementation for event history
+ */
+class FastCircularBuffer {
+  constructor(capacity) {
+    this.capacity = capacity;
+    this.buffer = new Array(capacity);
+    this.head = 0;  // indice del primo elemento (oldest)
+    this.tail = 0;  // indice del prossimo elemento vuoto
+    this.size = 0;  // numero di elementi attualmente nel buffer
+  }
+
+  push(item) {
+    this.buffer[this.tail] = item;
+    this.tail = (this.tail + 1) % this.capacity;
+    
+    if (this.size < this.capacity) {
+      this.size++;
+    } else {
+      // Buffer pieno: head avanza per far spazio
+      this.head = (this.head + 1) % this.capacity;
+    }
+  }
+
+  get(index) {
+    if (index < 0 || index >= this.size) return undefined;
+    const actualIndex = (this.head + index) % this.capacity;
+    return this.buffer[actualIndex];
+  }
+
+  // Get all elements in reverse order (newest first) - O(n)
+  getAllReverse() {
+    const result = [];
+    // Iterate from newest to oldest
+    for (let i = this.size - 1; i >= 0; i--) {
+      result.push(this.buffer[(this.head + i) % this.capacity]);
+    }
+    return result;
+  }
+
+  slice(start, end) {
+    const result = [];
+    const actualStart = start !== undefined ? start : 0;
+    const actualEnd = end !== undefined ? end : this.size;
+    
+    for (let i = actualStart; i < actualEnd && i < this.size; i++) {
+      result.push(this.buffer[(this.head + i) % this.capacity]);
+    }
+    return result;
+  }
+
+  clear() {
+    this.head = 0;
+    this.tail = 0;
+    this.size = 0;
+  }
+
+  get length() {
+    return this.size;
+  }
+}
+
+/**
  * Event types for punishment/consequence notifications
  */
 export const EVENT_TYPES = {
@@ -30,7 +92,7 @@ export const EVENT_TYPES = {
 };
 
 export const MAX_EVENT_BUFFER = 1000;
-const eventBuffer = [];
+const eventBuffer = new FastCircularBuffer(MAX_EVENT_BUFFER);
 let eventSequence = 0;
 
 export function initializeEventBuffer(bandit) {
@@ -39,7 +101,7 @@ export function initializeEventBuffer(bandit) {
   }
   try {
     const rows = bandit.getRecentPunishmentEvents(MAX_EVENT_BUFFER);
-    eventBuffer.length = 0;
+    eventBuffer.clear();
     for (const row of rows) {
       eventBuffer.push({
         type: row.type,
@@ -55,12 +117,8 @@ export function initializeEventBuffer(bandit) {
         sequence: ++eventSequence,
       });
     }
-    eventBuffer.sort((a, b) => b.timestamp - a.timestamp);
-    if (eventBuffer.length > MAX_EVENT_BUFFER) {
-      eventBuffer.length = MAX_EVENT_BUFFER;
-    }
     if (eventBuffer.length > 0) {
-      eventSequence = Math.max(...eventBuffer.map(e => e.sequence));
+      eventSequence = Math.max(...eventBuffer.getAllReverse().map(e => e.sequence));
     }
   } catch (err) {
     slogError("[EVENTS] Failed to initialize event buffer from DB:", err.message);
@@ -151,11 +209,8 @@ export function logPunishment({ type, provider, modelId, reason, cooldownMs, fai
     sequence: seq
   };
   
-  // Insert at front of buffer (newest first) - reverse chronological order
-  eventBuffer.unshift(eventRecord);
-  if (eventBuffer.length > MAX_EVENT_BUFFER) {
-    eventBuffer.pop();
-  }
+  // Push to circular buffer - O(1) operation
+  eventBuffer.push(eventRecord);
   
   // Emit for WebSocket subscribers (newest first ordering)
   const events = createPunishmentEvents();
@@ -163,7 +218,9 @@ export function logPunishment({ type, provider, modelId, reason, cooldownMs, fai
 }
 
 export function getRecentEvents(limit = 100) {
-  return eventBuffer.slice(0, limit).map(e => ({
+  // Get elements in reverse order (newest first) and limit
+  const all = eventBuffer.getAllReverse();
+  return all.slice(0, limit).map(e => ({
     type: 'punishment',
     subtype: e.type,
     timestamp: e.timestamp,

@@ -5,6 +5,20 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.43] - 2026-12-06
+
+### Performance
+- **events.mjs**: Replaced Array with custom FastCircularBuffer implementation for O(1) event history operations
+- **request-tracker.mjs**: Replaced Array with FastCircularBuffer for recent requests tracking, O(1) push and expiration operations
+- **stats-aggregator.mjs**: Replaced Array with FastCircularBuffer for event history, O(1) push operations
+- **index.mjs**: Pre-compiled regex patterns (`NON_CHAT_FALLBACK_PATTERN`, `IMAGE_MODEL_FALLBACK_PATTERN`) at module level to avoid repeated RegExp construction in fallback loop
+- **index.mjs**: Optimized affinity model count queries to single UNION ALL query instead of two separate COUNT queries
+
+### Changed
+- **events.mjs**: Refactored event buffer from simple Array to optimized circular buffer implementation
+- **request-tracker.mjs**: Refactored recent requests buffer from Array.shift() to FastCircularBuffer with O(1) operations
+- **stats-aggregator.mjs**: Refactored event history from Array.unshift() to FastCircularBuffer with O(1) push
+
 ## [0.53.42] - 2026-12-06
 
 ### Performance
