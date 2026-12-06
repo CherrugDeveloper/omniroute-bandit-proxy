@@ -4177,15 +4177,21 @@ export class DiscountedUCB1Bandit {
 
     // Use catalog as base so ALL catalog models (even uninitialized in models table) are counted
     // Treat NULL permanent as 0 for banned checks.
+    // Join with provider_history to filter models based on provider state (cooldown, permanent, needs_attention).
     let baseQuery = `
       FROM catalog c
       LEFT JOIN models m ON c.id = m.id
+      LEFT JOIN provider_history ph ON c.provider = ph.provider
     `;
 
-    let activeCondition = "(m.cooldown_until <= ? OR m.cooldown_until IS NULL OR m.cooldown_until = 0) AND (COALESCE(m.permanent, 0) = 0) AND (COALESCE(m.degraded, 0) = 0)";
-    let cooldownCondition = "m.cooldown_until > ?";
+    // Active models: model not in cooldown/banned/degraded, AND provider not in cooldown/banned/needs_attention
+    // This ensures models from providers in cooldown are not counted as active
+    let activeCondition = "(m.cooldown_until <= ? OR m.cooldown_until IS NULL OR m.cooldown_until = 0) AND (COALESCE(m.permanent, 0) = 0) AND (COALESCE(m.degraded, 0) = 0) AND (ph.cooldown_until IS NULL OR ph.cooldown_until <= ? OR ph.cooldown_until = 0) AND (COALESCE(ph.permanent, 0) = 0) AND (COALESCE(ph.needs_attention, 0) = 0)";
+    let cooldownCondition = "m.cooldown_until > ? OR (ph.cooldown_until > ? AND ph.cooldown_until IS NOT NULL)";
     let degradedCondition = "COALESCE(m.degraded, 0) = 1";
-    let bannedCondition = "COALESCE(m.permanent, 0) = 1";
+    let bannedCondition = "COALESCE(m.permanent, 0) = 1 OR COALESCE(ph.permanent, 0) = 1";
+    // Attention models: provider has needs_attention = 1
+    let attentionCondition = "COALESCE(ph.needs_attention, 0) = 1";
 
     if (source === "train") {
       baseQuery = `
@@ -4267,20 +4273,21 @@ export class DiscountedUCB1Bandit {
       };
     }
 
-    // Get active count
+    // Get active count - models where both model state and provider state are active
+    // activeCondition now includes provider cooldown/permanent/needs_attention checks
     const activeStmt = this.db.prepare(`
       SELECT COUNT(*) AS count ${baseQuery}
       WHERE ${activeCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
     `);
-    const activeResult = activeStmt.all(now, ...params);
+    const activeResult = activeStmt.all(now, now, ...params);
     const active = activeResult[0].count;
 
-    // Get cooldown count
+    // Get cooldown count - models whose provider is in cooldown OR model is in cooldown
     const cooldownStmt = this.db.prepare(`
       SELECT COUNT(*) AS count ${baseQuery}
       WHERE ${cooldownCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
     `);
-    const cooldownResult = cooldownStmt.all(now, ...params);
+    const cooldownResult = cooldownStmt.all(now, now, ...params);
     const cooldown = cooldownResult[0].count;
 
     // Get degraded count
@@ -4291,7 +4298,7 @@ export class DiscountedUCB1Bandit {
     const degradedResult = degradedStmt.all(...params);
     const degraded = degradedResult[0].count;
 
-    // Get banned count
+    // Get banned count - models where either model or its provider is permanently banned
     const bannedStmt = this.db.prepare(`
       SELECT COUNT(*) AS count ${baseQuery}
       WHERE ${bannedCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
@@ -4300,10 +4307,10 @@ export class DiscountedUCB1Bandit {
     const banned = bannedResult[0].count;
 
     // Get attention count (models whose provider has needs_attention = 1)
+    // No redundant JOIN here - already in baseQuery
     const attentionStmt = this.db.prepare(`
       SELECT COUNT(*) AS count ${baseQuery}
-      LEFT JOIN provider_history ph ON c.provider = ph.provider
-      WHERE ph.needs_attention = 1${whereClause ? " AND " + whereClause.slice(6) : ""}
+      WHERE ${attentionCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
     `);
     const attentionResult = attentionStmt.all(...params);
     const attention = attentionResult[0].count;

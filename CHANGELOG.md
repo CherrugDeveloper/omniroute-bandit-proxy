@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.39] - 2026-12-06
+
+### Fixed
+- **bandit.mjs**: fixed `getModelsSummary()` to exclude models from providers in cooldown, banned, or needs_attention state — active model counts now correctly correlate with provider cooldown counts (previously showed 1126 active models when 16 providers were in cooldown)
+
 ## [0.53.38] - 2026-12-05
 
 ### Fixed
