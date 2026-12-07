@@ -4085,7 +4085,10 @@ export class DiscountedUCB1Bandit {
                  .replace('m.permanent,', '0 AS permanent,')
                  .replace('m.degraded,', '0 AS degraded,')
                  .replace('m.consecutive_5xx,', '0 AS consecutive_5xx,')
-                 .replace('m.dynamic_max_tokens,', '0 AS dynamic_max_tokens,');
+                 .replace('m.dynamic_max_tokens,', '0 AS dynamic_max_tokens,')
+                 .replace('m.total_latency,', '0 AS total_latency,')
+                 .replace('m.avg_latency,', '0 AS avg_latency,')
+                 .replace('m.success_rate,', '1.0 AS success_rate,');
     } else {
       query += `, m.is_paid`;
       query += `

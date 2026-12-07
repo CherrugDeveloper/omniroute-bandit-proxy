@@ -26,6 +26,8 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 #### Fixed
 - **public/dashboard.html**: Fixed `currentTab is not defined` error in `renderTrainAll()` function by properly initializing the variable in `switchTab()`
 - **public/dashboard.html**: Changed `console.error` to `console.debug` for AbortError handling in `fetchActive()` - AbortError is expected behavior when switching dashboard tabs and should not be logged as errors
+- **bandit.mjs**: Fixed HTTP 500 error in `/v1/models?source=train` endpoint by adding missing SQL column replacements (`total_latency`, `avg_latency`, `success_rate`) when querying `models_train` table
+- **bandit.mjs**: Added `0 AS total_latency`, `0 AS avg_latency`, and `1.0 AS success_rate` defaults for train source queries since `models_train` table lacks these columns
 
 ### v0.53.48 - 2026-12-07
 
