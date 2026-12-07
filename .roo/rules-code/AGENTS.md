@@ -53,3 +53,8 @@ Non-obvious, project-specific guidance for code changes.
 - Scripts use color-coded logging with timestamps for debugging
 - `--dry-run` mode performs verification without executing restart operations
 - `--timeout N` allows configurable timeout for port operations
+
+## SQL & Statement Handling (Critical)
+- SQL queries with placeholders (`?`) MUST pass values to `stmt.get(params)` or `stmt.all(params)` - missing parameters cause "Too few parameter values were provided" errors
+- `getSecurityStats()` uses `COUNT(CASE WHEN cooldown_until > ? AND cooldown_until IS NOT NULL THEN 1 END)` - requires passing `now` timestamp
+- SQLite does NOT support `IF NOT EXISTS` in `ALTER TABLE ADD COLUMN` - use plain `ALTER TABLE table ADD COLUMN col type`
