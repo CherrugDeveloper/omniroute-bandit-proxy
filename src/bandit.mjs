@@ -109,6 +109,31 @@ export class DiscountedUCB1Bandit {
     }
   }
 
+  // Regex cache with LRU eviction to prevent memory leaks
+  // Maximum cache entries - if exceeded, remove least recently used entries
+  _getCachedRegex(patternString, flags = 'i') {
+    const cacheKey = `${patternString}|${flags}`;
+    
+    if (this._regexCache.has(cacheKey)) {
+      return this._regexCache.get(cacheKey);
+    }
+    
+    // Evict oldest entries if cache is too large (prevent memory leak)
+    const MAX_REGEX_CACHE_SIZE = 100;
+    if (this._regexCache.size >= MAX_REGEX_CACHE_SIZE) {
+      // Remove first 20 entries (oldest by insertion order in Map)
+      const keysToRemove = Array.from(this._regexCache.keys()).slice(0, 20);
+      for (const key of keysToRemove) {
+        this._regexCache.delete(key);
+      }
+      slogDebug(`[BANDIT] Regex cache evicted 20 entries, new size: ${this._regexCache.size}`);
+    }
+    
+    const regex = new RegExp(patternString, flags);
+    this._regexCache.set(cacheKey, regex);
+    return regex;
+  }
+
   getBanditConfig() {
     try {
       const modulePath = fileURLToPath(import.meta.url);

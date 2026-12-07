@@ -1,74 +1,28 @@
-// Fast circular buffer O(1) implementation
-class FastCircularBuffer {
-  constructor(capacity) {
-    this.capacity = capacity;
-    this.buffer = new Array(capacity);
-    this.head = 0;  //indice del primo elemento
-    this.tail = 0;  //indice del prossimo elemento vuoto
-    this.size = 0;  //numero di elementi attualmente nel buffer
-  }
-
-  push(item) {
-    this.buffer[this.tail] = item;
-    this.tail = (this.tail + 1) % this.capacity;
-    
-    if (this.size < this.capacity) {
-      this.size++;
-    } else {
-      // Buffer pieno: head avanza per far spazio
-      this.head = (this.head + 1) % this.capacity;
-    }
-  }
-
-  get(index) {
-    if (index < 0 || index >= this.size) return undefined;
-    const actualIndex = (this.head + index) % this.capacity;
-    return this.buffer[actualIndex];
-  }
-
-  getAll() {
-    const result = [];
-    for (let i = 0; i < this.size; i++) {
-      result.push(this.buffer[(this.head + i) % this.capacity]);
-    }
-    return result;
-  }
-
-  clear() {
-    this.head = 0;
-    this.tail = 0;
-    this.size = 0;
-  }
-
-  get length() {
-    return this.size;
-  }
-}
-
 const activeRequests = new Map(); // key: `${id}-att${attempt}`
 
 // Ring buffer for recent requests (last 50 for "recent requests" display)
 const MAX_RECENT_REQUESTS = 50;
-const recentRequestBuffer = new FastCircularBuffer(MAX_RECENT_REQUESTS);
+const recentRequestBuffer = [];
 const MAX_TIMEOUT_MS = 60000; // 60s default max timeout
 
 // Helper to push to ring buffer
 function pushRecent(request) {
   const now = Date.now();
   
-  // Remove expired entries (older than maxTimeout) - O(1) operation
-  while (recentRequestBuffer.size > 0) {
-    const oldest = recentRequestBuffer.get(0);
+  // Remove expired entries (older than maxTimeout)
+  while (recentRequestBuffer.length > 0) {
+    const oldest = recentRequestBuffer[0];
     if (oldest.startTime && now - oldest.startTime > MAX_TIMEOUT_MS) {
-      // Rimuovi il primo elemento incrementando head
-      recentRequestBuffer.head = (recentRequestBuffer.head + 1) % recentRequestBuffer.capacity;
-      recentRequestBuffer.size--;
+      recentRequestBuffer.shift();
     } else {
       break;
     }
   }
   
   recentRequestBuffer.push(request);
+  if (recentRequestBuffer.length > MAX_RECENT_REQUESTS) {
+    recentRequestBuffer.shift();
+  }
 }
 
 export function trackRequestStart(id, meta) {
@@ -183,14 +137,14 @@ export function getRequest(id) {
 const recentRequests = {
   getAll() {
     // Return a copy to prevent external mutation
-    return recentRequestBuffer.getAll();
+    return [...recentRequestBuffer];
   },
   // Keep for compatibility with tests
   get size() {
     return recentRequestBuffer.length;
   },
   clear() {
-    recentRequestBuffer.clear();
+    recentRequestBuffer.length = 0;
   }
 };
 

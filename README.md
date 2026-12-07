@@ -22,6 +22,7 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 #### Performance
 - **events.mjs**: Replaced Array with custom FastCircularBuffer implementation for O(1) event history operations
 - **request-tracker.mjs**: Replaced Array with FastCircularBuffer for recent requests tracking, O(1) push and expiration operations
+- **request-tracker.mjs**: Restored Array-based implementation with shift() operations (tests failed with O(1) index optimization)
 - **stats-aggregator.mjs**: Replaced Array with FastCircularBuffer for event history, O(1) push operations
 - **index.mjs**: Pre-compiled regex patterns (`NON_CHAT_FALLBACK_PATTERN`, `IMAGE_MODEL_FALLBACK_PATTERN`) at module level to avoid repeated RegExp construction in fallback loop
 - **index.mjs**: Optimized affinity model count queries to single UNION ALL query instead of two separate COUNT queries
@@ -30,6 +31,10 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **events.mjs**: Refactored event buffer from simple Array to optimized circular buffer implementation
 - **request-tracker.mjs**: Refactored recent requests buffer from Array.shift() to FastCircularBuffer with O(1) operations
 - **stats-aggregator.mjs**: Refactored event history from Array.unshift() to FastCircularBuffer with O(1) push
+
+#### Additional Optimizations
+- **provider-quota.mjs**: Added `_getTableSchema()` method with 60-second TTL cache for SQLite pragma table_info calls, reducing database metadata queries
+- **bandit.mjs**: Added `_getCachedRegex()` method with LRU cache (max 100 entries) for error classification regex patterns, with automatic eviction to prevent memory leaks
 
 ### v0.53.42 - 2026-12-06
 

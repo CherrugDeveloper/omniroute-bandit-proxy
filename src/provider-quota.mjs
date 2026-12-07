@@ -12,6 +12,19 @@ class ProviderQuota {
         this._startBackgroundRoller();
         this._cache = new Map();
         this._cacheTTL = 5000; // 5 seconds
+        // Schema cache: evita chiamate ripetute a pragma
+        this._schemaCache = null;
+        this._schemaCacheTime = 0;
+        this._schemaCacheTTL = 60000; // 60 seconds cache
+    }
+
+    _getTableSchema() {
+        const now = Date.now();
+        if (!this._schemaCache || now - this._schemaCacheTime > this._schemaCacheTTL) {
+            this._schemaCache = this.db.pragma("table_info(provider_history)");
+            this._schemaCacheTime = now;
+        }
+        return this._schemaCache;
     }
 
     _startBackgroundRoller() {
@@ -59,7 +72,7 @@ class ProviderQuota {
         const todayCol = `calls_today_${group}`;
         const resetCol = `quota_resets_at_${group}`;
 
-        const cols = this.db.pragma("table_info(provider_history)");
+        const cols = this._getTableSchema();
         const hasGroupCols = cols.some(c => c.name === minuteCol);
 
         const now = Date.now();
@@ -124,7 +137,7 @@ class ProviderQuota {
         const todayCol = `calls_today_${group}`;
         const dateCol = `calls_today_date_${group}`;
 
-        const cols = this.db.pragma("table_info(provider_history)");
+        const cols = this._getTableSchema();
         const hasGroupCols = cols.some(c => c.name === minuteCol);
 
         if (!hasGroupCols) {
@@ -186,7 +199,7 @@ class ProviderQuota {
         const todayCol = `calls_today_${group}`;
         const resetCol = `quota_resets_at_${group}`;
 
-        const cols = this.db.pragma("table_info(provider_history)");
+        const cols = this._getTableSchema();
         const hasGroupCols = cols.some(c => c.name === minuteCol);
 
         if (!hasGroupCols) {
@@ -244,7 +257,7 @@ class ProviderQuota {
             `INSERT OR IGNORE INTO provider_history (provider, fails, cooldown_until, pointer, permanent) VALUES (?, 0, 0, 0, 0)`
         ).run(provider);
 
-        const cols = this.db.pragma("table_info(provider_history)");
+        const cols = this._getTableSchema();
         const hasGroupCols = cols.some(c => c.name === minuteCol);
 
         if (!hasGroupCols) {
@@ -313,7 +326,7 @@ class ProviderQuota {
             const group = isPaid ? 'paid' : 'free';
             const resetCol = `quota_resets_at_${group}`;
             const reasonCol = `quota_reason_${group}`;
-            const cols = this.db.pragma("table_info(provider_history)");
+            const cols = this._getTableSchema();
             if (cols.some(c => c.name === resetCol)) {
                 this.db.prepare(
                     `UPDATE provider_history SET ${resetCol} = ?, ${reasonCol} = ? WHERE provider = ?`
