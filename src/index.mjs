@@ -1555,6 +1555,15 @@ app.get("/v1/consideration-logs", requireAuth, (req, res) => {
 });
 
 
+app.get("/v1/dashboard/security", requireAuth, (req, res) => {
+  try {
+    res.json(bandit.getSecurityStats());
+  } catch (e) {
+    slogError("[API] Errore /v1/dashboard/security:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get("/v1/models", requireAuth, (req, res) => {
   try {
     const source = req.query.source || "prod";

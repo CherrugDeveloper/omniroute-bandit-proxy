@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.49] - 2026-12-07
+
+### Added
+- **API Endpoints**: Added `/v1/dashboard/security` endpoint for dashboard Security tab
+- **bandit.mjs**: Added `getSecurityStats()` method to return cooldown_count, banned_count, and attention_count for the Security tab
+
+### Fixed
+- **public/dashboard.html**: Fixed `currentTab is not defined` error in `renderTrainAll()` function by properly initializing the variable in `switchTab()`
+
 ## [0.53.48] - 2026-12-07
 
 ### Added

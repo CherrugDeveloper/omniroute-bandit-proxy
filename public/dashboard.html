@@ -2747,9 +2747,13 @@
         });
 
         function switchTab(tabName, updateHistory = true) {
-            if (!validTabs.includes(tabName)) tabName = 'logs';
-            document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-            document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                    // Initialize currentTab if not defined
+                    if (typeof currentTab === 'undefined') currentTab = 'logs';
+                    
+                    if (!validTabs.includes(tabName)) tabName = 'logs';
+                    currentTab = tabName;
+                    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
             
             const btn = document.querySelector(`.tab-btn[data-tab="${tabName}"]`);
             const content = document.getElementById('tab-' + tabName);

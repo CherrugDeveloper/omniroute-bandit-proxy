@@ -4506,11 +4506,33 @@ getModelsCapabilities() {
       modes
     };
   }).filter(m => m.id);
-}
+  }
 
-_detectModelMode(modelId) {
-  // Detect the primary mode for a model based on its name and characteristics
-  const lowerId = modelId.toLowerCase();
+  getSecurityStats() {
+    // Security tab: returns cooldown_count, banned_count, attention_count
+    const now = Date.now();
+    const query = `
+      SELECT
+        COUNT(CASE WHEN permanent = 1 THEN 1 END) AS banned_count,
+        COUNT(CASE WHEN cooldown_until > ? AND cooldown_until IS NOT NULL THEN 1 END) AS cooldown_count,
+        COUNT(CASE WHEN needs_attention = 1 THEN 1 END) AS attention_count
+      FROM models
+      WHERE N > 0
+    `;
+    
+    const stmt = this._getStmt("getSecurityStats", query);
+    const row = stmt.get();
+    
+    return {
+      cooldown_count: row.cooldown_count || 0,
+      banned_count: row.banned_count || 0,
+      attention_count: row.attention_count || 0
+    };
+  }
+
+  _detectModelMode(modelId) {
+    // Detect the primary mode for a model based on its name and characteristics
+    const lowerId = modelId.toLowerCase();
   
   // Thinking/reasoning models
   if (/thinking|o1|o3|o4|qwq|reasoning/i.test(lowerId)) {

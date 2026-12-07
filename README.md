@@ -17,6 +17,15 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.49 - 2026-12-07
+
+#### Added
+- **API Endpoints**: Added `/v1/dashboard/security` endpoint for dashboard Security tab
+- **bandit.mjs**: Added `getSecurityStats()` method to return cooldown_count, banned_count, and attention_count for the Security tab
+
+#### Fixed
+- **public/dashboard.html**: Fixed `currentTab is not defined` error in `renderTrainAll()` function by properly initializing the variable in `switchTab()`
+
 ### v0.53.48 - 2026-12-07
 
 #### Added
