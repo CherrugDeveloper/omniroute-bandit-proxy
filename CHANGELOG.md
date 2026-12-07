@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.47] - 2026-12-07
+
+### Fixed
+- **System Recovery**: Complete system recovery from critical failure state with all models punished
+- **scripts/reset-all.mjs**: Added comprehensive system reset script for database cleanup, ban removal, and provider state recovery
+- **bandit.mjs**: Added missing SQL parameter handling to prevent constraint violations in punishment queries
+- **Database**: Fixed missing SQL parameters in punishment_events queries to prevent constraint errors
+
 ## [0.53.46] - 2026-12-07
 
 ### Performance
