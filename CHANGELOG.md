@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.46] - 2026-12-07
+
+### Performance
+- **bandit.mjs**: Eliminated N+1 query pattern in `filterModels()` by pre-loading provider history info into a Map for O(1) lookup instead of N separate database queries
+- **bandit.mjs**: Added global pre-compiled regex constants (`THINKING_MODEL_PATTERN`, `NON_CHAT_MODEL_PATTERN`, `IMAGE_GEN_MODEL_PATTERN`, `AUDIO_MODEL_PATTERN`, `NON_CHAT_TOKEN_PATTERN`) for efficient model filtering
+- **bandit.mjs**: Updated `selectModel()` to use `_getStmt()` for all SQL queries including `catalog_models`, `db_models`, and the provider history UPDATE statement
+
 ## [0.53.45] - 2026-12-07
 
 ### Performance

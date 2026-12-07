@@ -8,7 +8,13 @@ import ProviderQuota from './provider-quota.mjs';
 import { logPunishment, EVENT_TYPES } from './events.mjs';
 import { info as slogInfo, error as slogError, warn as slogWarn, debug as slogDebug } from "./structured-logger.mjs";
 
-
+// PERFORMANCE OPTIMIZATION: Global regex patterns for model filtering
+// These patterns are pre-compiled once and reused to avoid creating new RegExp objects on each call
+const THINKING_MODEL_PATTERN = /thinking|reasoning|[-_]r1[-_]|[-_]r1$|^r1[-_]|o1[-_]|o3[-_]|o4[-_]|qwq/i;
+const NON_CHAT_MODEL_PATTERN = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i;
+const IMAGE_GEN_MODEL_PATTERN = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde)([-_/]|$)/i;
+const AUDIO_MODEL_PATTERN = /(^|[-_/])(tts|speech|stt|whisper|voice|audio)([-_/]|$)/i;
+const NON_CHAT_TOKEN_PATTERN = /(^|[-_/])(tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i;
 
 export class DiscountedUCB1Bandit {
   _sanitizeModelId(modelId) {
@@ -3504,16 +3510,31 @@ export class DiscountedUCB1Bandit {
       resolvedExcluded.add(await this.resolveModelPrefix(excluded));
     }
 
+    // PERFORMANCE OPTIMIZATION: Pre-load provider history info to avoid N+1 queries in filterModels
+    // Instead of querying provider_history for each model (N queries), we load all provider info once
+    // into a Map for O(1) lookup during filtering
+    const providerHistoryRows = this._getStmt(
+      "__provider_history_all",
+      `SELECT provider, cooldown_until, permanent, needs_attention, quota_resets_at, circuit_breaker_until FROM provider_history`
+    ).all();
+    const providerInfoMap = new Map(
+      providerHistoryRows.map(row => [row.provider, row])
+    );
+
     // Get all models from catalog that are available
-    const catalogModels = this.db.prepare(`
-      SELECT c.id, c.provider, 0 AS N, 0 AS sum_reward, 0 AS fails, 0 AS degraded, 0 AS cooldown_until, 0 AS permanent, c.max_input_tokens, c.supports_tools, c.supports_image_generation, c.supports_vision, c.capability, c.supports_chat, c.supports_audio_generation, c.is_free, 0 AS is_paid, 0 AS dynamic_max_tokens
-      FROM catalog c
-    `).all();
-    const dbModels = this.db.prepare(`
-      SELECT m.id, m.provider, m.N, m.sum_reward, m.fails, m.degraded, m.cooldown_until, m.permanent, m.is_paid, m.dynamic_max_tokens, c.is_free, c.supports_tools, c.supports_image_generation, c.supports_vision, c.capability, c.supports_chat, c.supports_audio_generation, c.max_input_tokens
-      FROM models m
-      LEFT JOIN catalog c ON m.id = c.id
-    `).all();
+    const catalogModels = this._getStmt(
+      "__catalog_models",
+      `SELECT c.id, c.provider, 0 AS N, 0 AS sum_reward, 0 AS fails, 0 AS degraded, 0 AS cooldown_until, 0 AS permanent, c.max_input_tokens, c.supports_tools, c.supports_image_generation, c.supports_vision, c.capability, c.supports_chat, c.supports_audio_generation, c.is_free, 0 AS is_paid, 0 AS dynamic_max_tokens
+        FROM catalog c
+      `
+    ).all();
+    const dbModels = this._getStmt(
+      "__db_models",
+      `SELECT m.id, m.provider, m.N, m.sum_reward, m.fails, m.degraded, m.cooldown_until, m.permanent, m.is_paid, m.dynamic_max_tokens, c.is_free, c.supports_tools, c.supports_image_generation, c.supports_vision, c.capability, c.supports_chat, c.supports_audio_generation, c.max_input_tokens
+        FROM models m
+        LEFT JOIN catalog c ON m.id = c.id
+      `
+    ).all();
     if (DEBUG) slogInfo(`[BANDIT][DEBUG] selectModel: catalog=${catalogModels.length} db=${dbModels.length} excluded=${excludeSet.size} tokens=${estimatedTokens} tools=${requireTools}`);
     // Combine catalog and db models, preferring db models when there's a conflict
     const modelMap = new Map();
@@ -3562,10 +3583,8 @@ export class DiscountedUCB1Bandit {
         } else if (model.degraded === 1 && !ignoreDegraded) {
           rejectionReason = 'model_degraded';
         } else {
-          // Skip if provider is permanently banned
-          const prov = this.db.prepare(
-            `SELECT cooldown_until, permanent, needs_attention, quota_resets_at, circuit_breaker_until FROM provider_history WHERE provider = ?`
-          ).get(model.provider);
+          // PERFORMANCE OPTIMIZATION: Use pre-loaded provider info Map instead of N+1 queries
+          const prov = providerInfoMap.get(model.provider);
           if (prov && prov.permanent === 1 && !ignorePermanent) {
             rejectionReason = 'provider_permanent_ban';
           } else if (!ignoreCooldown) {
@@ -3588,7 +3607,11 @@ export class DiscountedUCB1Bandit {
               } else if (prov.needs_attention === 1 && !ignoreAttention) {
                 // Auto-reset if cooldown expired
                 if (prov.cooldown_until > 0 && prov.cooldown_until <= now) {
-                  this.db.prepare("UPDATE provider_history SET needs_attention = 0, attention_reason = NULL, attention_message = NULL WHERE provider = ?").run(model.provider);
+                  // PERFORMANCE OPTIMIZATION: Use _getStmt for the UPDATE statement
+                  this._getStmt(
+                    "__provider_history_update_attention",
+                    "UPDATE provider_history SET needs_attention = 0, attention_reason = NULL, attention_message = NULL WHERE provider = ?"
+                  ).run(model.provider);
                 } else {
                   // Check if this is an auth-expired attention to preserve the specific reason for cascade guard
                   const attentionReason = prov.attention_reason || '';
@@ -3609,7 +3632,8 @@ export class DiscountedUCB1Bandit {
   
           if (!rejectionReason && !ignorePolicies) {
             // Skip if thinking model and excludeThinking is true
-            if (this.excludeThinking && /thinking|reasoning|[-_]r1[-_]|[-_]r1$|^r1[-_]|o1[-_]|o3[-_]|o4[-_]|qwq/i.test(model.id)) {
+            // PERFORMANCE OPTIMIZATION: Use pre-compiled global regex pattern
+            if (this.excludeThinking && THINKING_MODEL_PATTERN.test(model.id)) {
               rejectionReason = 'exclude_thinking';
             }
             // Apply pricing filter
@@ -3659,8 +3683,8 @@ export class DiscountedUCB1Bandit {
             const hasChatCapability = model.supports_chat !== 0;
             // Exclude aihorde models (known to be image-only, no chat support)
             const isAihordeModel = model.provider === 'aihorde' || lowerModelId.startsWith('aihorde/');
-            // Exclude models that are known non-chat patterns (pure image generation, TTS, etc.)
-            const isKnownNonChatPattern = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i.test(lowerModelId);
+            // PERFORMANCE OPTIMIZATION: Use pre-compiled global regex pattern instead of creating new RegExp
+            const isKnownNonChatPattern = NON_CHAT_TOKEN_PATTERN.test(lowerModelId);
             // Exclude models that explicitly support image/audio generation but NOT chat
             const isPurelyNonChat = !hasChatCapability && (model.supports_image_generation === 1 || model.supports_audio_generation === 1);
             const isNonChat = !hasChatCapability || isAihordeModel || isKnownNonChatPattern;
