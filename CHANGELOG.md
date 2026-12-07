@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.45] - 2026-12-07
+
+### Performance
+- **bandit.mjs**: Added `_getStmt()` method for SQL prepared statement caching, reducing database query planning overhead for repeated queries in `getModelsSummary()`, `getModels()`, and `getProviders()`
+- **bandit.mjs**: Updated `getModelsSummary()` to use statement cache with dynamic keys based on source and configuration flags (excludePaid, onlyFree, excludeThinking)
+- **bandit.mjs**: Updated `getModels()` to use statement cache with keys based on filter parameters
+- **bandit.mjs**: Updated `getProviders()` to use statement cache for its fixed query
+
 ## [0.53.43] - 2026-12-06
 
 ### Performance

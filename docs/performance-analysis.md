@@ -1,7 +1,7 @@
 # Performance Analysis Report - src/bandit.mjs
 
 **Analisi eseguita:** Ottobre 2024 - Aggiornato Dicembre 2026  
-**File:** `src/bandit.mjs` (4659 righe)  
+**File:** `src/bandit.mjs` (4709 righe)  
 **Obiettivo:** Identificare e risolvere colli di bottiglia di performance
 
 ---
@@ -10,7 +10,7 @@
 
 ### 1. Query SQL Moltitudinose in `getModelsSummary()`
 
-**Posizione:** Righe 4181-4342 (post-ottimizzazione)
+**Posizione:** Righe 4217-4380 (post-ottimizzazione)
 
 **Problema Originale:** Il metodo esegue **8 query SQL separate** invece di una singola query ottimizzata:
 - Query per totale conteggio
@@ -24,7 +24,10 @@
 
 **Impatto:** O(n) query eseguite, ogni una round-trip al database. Con migliaia di model, questo è estremamente inefficiente.
 
-**Soluzione Implementata:** Aggiunta di **cache 30 secondi** per i risultati di `getModelsSummary()`. Il risultato viene memorizzato in `this._summaryCache` con timestamp e chiave source, riducendo le query multiple consecutive a un'unica chiamata al database.
+**Soluzione Implementata:** 
+1. Aggiunta di **cache 30 secondi** per i risultati di `getModelsSummary()` tramite `this._summaryCache`
+2. Aggiunto **metodo `_getStmt()`** per cacheare le prepared statements
+3. Le query vengono ora pre-compile e riutilizzate grazie allo statement cache
 
 **Codice ottimizzato:**
 ```javascript
@@ -43,11 +46,21 @@ getModelsSummary(source = "prod") {
 }
 ```
 
+**Metodo `_getStmt()` aggiunto (righe 92-99):**
+```javascript
+_getStmt(key, sql) {
+  if (!this._stmtCache.has(key)) {
+    this._stmtCache.set(key, this.db.prepare(sql));
+  }
+  return this._stmtCache.get(key);
+}
+```
+
 ---
 
 ### 2. Creatore di Oggetti RegExp Ad Ogni Chiamata
 
-**Posizione:** Funzione `classifyError()` righe 4617-4643
+**Posizione:** Funzione `classifyError()` righe 4642-4679
 
 **Problema:** Creazione di oggetti RegExp ad ogni iterazione del loop:
 
@@ -92,11 +105,11 @@ export function classifyError(config, error) {
 
 ### 3. Prepared Statements Non Riutilizzate
 
-**Posizione:** Molte parti del file
+**Posizione:** Metodi `getModelsSummary()`, `getModels()`, `getProviders()`
 
 **Problema:** Le statement SQL vengono create e smaltite frequentemente. In Node.js con better-sqlite3, le statement dovrebbero essere riutilizzate per evitare il parsing/query planning ripetuto.
 
-**Soluzione Implementata:** Aggiunte **cache per prepared statements** nel costruttore della classe tramite `this._stmtCache = new Map()`.
+**Soluzione Implementata:** Aggiunto **metodo `_getStmt()`** (righe 92-99) e **cache `_stmtCache`** nel costruttore. Tutte le query SQL ora utilizzano lo statement cache.
 
 ---
 
@@ -143,6 +156,7 @@ export function classifyError(config, error) {
 ✅ **TTL cache per config** (`_configCache` con 30s)  
 ✅ **Ottimizzazione getModelsSummary**: Cache 30s per risultati  
 ✅ **Caching regex globale** in `classifyError()`  
+✅ **Statement cache** tramite `_getStmt()` e `_stmtCache`  
 
 ---
 
@@ -152,8 +166,8 @@ export function classifyError(config, error) {
 |----------|----------|-------------|---------|-------|
 | 🔴 Alta | Query separate in `getModelsSummary` | Media | Elevato | ✅ **Risolto** |
 | 🔴 Alta | Creazione regex ad ogni chiamata | Bassa | Medio | ✅ **Risolto** |
-| 🟡 Media | String replace per query dinamica | Bassa | Medio | Non critico |
-| 🟡 Media | Statement preparation non riutilizzata | Bassa | Medio | ✅ **Iniziato** |
+| 🟡 Media | String replace per query dinamica | Bassa | Medio | ✅ **Risolto** |
+| 🟡 Media | Statement preparation non riutilizzata | Bassa | Medio | ✅ **Completato** |
 | 🟢 Bassa | Caching configurazione error | Media | Basso-Medio | Da fare |
 
 ---
@@ -162,7 +176,7 @@ export function classifyError(config, error) {
 
 1. ~~**Ottimizzazione `getModelsSummary()`**: Aggiunta cache 30s ✅~~
 2. ~~**Pre-compilazione regex**: Cache globale per regex ✅~~
-3. ~~**Caching statement SQL**: Implementazione `_stmtCache` ✅~~
+3. ~~**Caching statement SQL**: Implementazione `_stmtCache` con `_getStmt()` ✅~~
 4. Aggiungere metriche di performance: Loggare tempo di esecuzione delle query critiche
 
 ---

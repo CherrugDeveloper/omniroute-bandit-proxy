@@ -17,6 +17,14 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.45 - 2026-12-07
+
+#### Performance
+- **bandit.mjs**: Added `_getStmt()` method for SQL prepared statement caching, reducing database query planning overhead for repeated queries in `getModelsSummary()`, `getModels()`, and `getProviders()`
+- **bandit.mjs**: Updated `getModelsSummary()` to use statement cache with dynamic keys based on source and configuration flags (excludePaid, onlyFree, excludeThinking)
+- **bandit.mjs**: Updated `getModels()` to use statement cache with keys based on filter parameters
+- **bandit.mjs**: Updated `getProviders()` to use statement cache for its fixed query
+
 ### v0.53.43 - 2026-12-06
 
 #### Performance

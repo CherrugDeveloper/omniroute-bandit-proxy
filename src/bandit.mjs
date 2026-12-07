@@ -80,14 +80,25 @@ export class DiscountedUCB1Bandit {
     this.cascadeGuardApplyCount = 0;
     // Cache for prepared statements to avoid repeated preparation
     this._stmtCache = new Map();
-    // Cache for error classification regex patterns
-    this._regexCache = new Map();
-    // Cache for getModelsSummary results (30s TTL)
-    this._summaryCache = { at: 0, data: null };
-    this.pruneModels();
-  }
-
-  pruneModels() {
+      // Cache for error classification regex patterns
+      this._regexCache = new Map();
+      // Cache for getModelsSummary results (30s TTL)
+      this._summaryCache = { at: 0, data: null };
+      this.pruneModels();
+    }
+  
+    // Get or create a prepared statement, using cache for performance
+    // @param {string} key - Cache key for the statement
+    // @param {string} sql - SQL query to prepare if not cached
+    // @returns {object} Prepared statement
+    _getStmt(key, sql) {
+      if (!this._stmtCache.has(key)) {
+        this._stmtCache.set(key, this.db.prepare(sql));
+      }
+      return this._stmtCache.get(key);
+    }
+  
+    pruneModels() {
     try {
       const thirtyDaysAgo = Date.now() / 1000 - 30 * 24 * 60 * 60;
       // Get models not in catalog and used > 30 days ago
@@ -4128,7 +4139,9 @@ export class DiscountedUCB1Bandit {
     query += " LIMIT ?";
     params.push(limit);
 
-    const stmt = this.db.prepare(query);
+    // Use statement cache. Key includes source and filter options
+    const stmtCacheKey = `getModels_${source}_${filters.provider || 'all'}_${filters.minN || 'all'}_${filters.minAvg || 'all'}_${filters.search ? 'search' : 'all'}`;
+    const stmt = this._getStmt(stmtCacheKey, query);
     const models = stmt.all(...params);
 
     // Pre-calculate avg for all models to optimize rank calculation
@@ -4261,21 +4274,25 @@ export class DiscountedUCB1Bandit {
     }
 
     const whereClause = conditions.length > 0 ? " WHERE " + conditions.join(" AND ") : "";
-
+    // Create cache key including source and configuration flags for dynamic queries
+    const stmtCacheKey = `getModelsSummary_${source}_${this.excludePaid}_${this.onlyFree}_${this.excludeThinking}`;
+    
     // Get total count
-    const totalStmt = this.db.prepare(`SELECT COUNT(*) AS count ${baseQuery}${whereClause}`);
+    const totalSql = `SELECT COUNT(*) AS count ${baseQuery}${whereClause}`;
+    const totalStmt = this._getStmt(`${stmtCacheKey}_total`, totalSql);
     const totalResult = totalStmt.all(...params);
     const total = totalResult[0].count;
-
+    
     // Get counts by provider
-    const providerStmt = this.db.prepare(`
+    const providerSql = `
       SELECT
         c.provider,
         COUNT(*) AS count
       ${baseQuery}
       ${whereClause}
       GROUP BY c.provider
-    `);
+    `;
+    const providerStmt = this._getStmt(`${stmtCacheKey}_provider`, providerSql);
     const providerResult = providerStmt.all(...params);
     const byProvider = {};
     providerResult.forEach(row => {
@@ -4284,24 +4301,21 @@ export class DiscountedUCB1Bandit {
 
     if (source === "train") {
       // Tested count: models where N > 0 or executionTime > 0
-      const testedStmt = this.db.prepare(`
-        SELECT COUNT(*) AS count ${baseQuery}
-        WHERE (m.N > 0 OR m.executionTime > 0)${whereClause ? " AND " + whereClause.slice(6) : ""}
-      `);
+      const testedSql = `SELECT COUNT(*) AS count ${baseQuery}
+        WHERE (m.N > 0 OR m.executionTime > 0)${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+      const testedStmt = this._getStmt(`${stmtCacheKey}_tested`, testedSql);
       const tested = testedStmt.all(...params)[0].count;
 
       // OK count: models where okStatus = 1
-      const okStmt = this.db.prepare(`
-        SELECT COUNT(*) AS count ${baseQuery}
-        WHERE m.okStatus = 1${whereClause ? " AND " + whereClause.slice(6) : ""}
-      `);
+      const okSql = `SELECT COUNT(*) AS count ${baseQuery}
+        WHERE m.okStatus = 1${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+      const okStmt = this._getStmt(`${stmtCacheKey}_ok`, okSql);
       const ok = okStmt.all(...params)[0].count;
 
       // Fail count: models where errorStatus = 1
-      const failStmt = this.db.prepare(`
-        SELECT COUNT(*) AS count ${baseQuery}
-        WHERE m.errorStatus = 1${whereClause ? " AND " + whereClause.slice(6) : ""}
-      `);
+      const failSql = `SELECT COUNT(*) AS count ${baseQuery}
+        WHERE m.errorStatus = 1${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+      const failStmt = this._getStmt(`${stmtCacheKey}_fail`, failSql);
       const fail = failStmt.all(...params)[0].count;
 
       return {
@@ -4315,43 +4329,38 @@ export class DiscountedUCB1Bandit {
 
     // Get active count - models where both model state and provider state are active
     // activeCondition now includes provider cooldown/permanent/needs_attention checks
-    const activeStmt = this.db.prepare(`
-      SELECT COUNT(*) AS count ${baseQuery}
-      WHERE ${activeCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
-    `);
+    const activeSql = `SELECT COUNT(*) AS count ${baseQuery}
+      WHERE ${activeCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+    const activeStmt = this._getStmt(`${stmtCacheKey}_active`, activeSql);
     const activeResult = activeStmt.all(now, now, ...params);
     const active = activeResult[0].count;
 
     // Get cooldown count - models whose provider is in cooldown OR model is in cooldown
-    const cooldownStmt = this.db.prepare(`
-      SELECT COUNT(*) AS count ${baseQuery}
-      WHERE ${cooldownCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
-    `);
+    const cooldownSql = `SELECT COUNT(*) AS count ${baseQuery}
+      WHERE ${cooldownCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+    const cooldownStmt = this._getStmt(`${stmtCacheKey}_cooldown`, cooldownSql);
     const cooldownResult = cooldownStmt.all(now, now, ...params);
     const cooldown = cooldownResult[0].count;
 
     // Get degraded count
-    const degradedStmt = this.db.prepare(`
-      SELECT COUNT(*) AS count ${baseQuery}
-      WHERE ${degradedCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
-    `);
+    const degradedSql = `SELECT COUNT(*) AS count ${baseQuery}
+      WHERE ${degradedCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+    const degradedStmt = this._getStmt(`${stmtCacheKey}_degraded`, degradedSql);
     const degradedResult = degradedStmt.all(...params);
     const degraded = degradedResult[0].count;
 
     // Get banned count - models where either model or its provider is permanently banned
-    const bannedStmt = this.db.prepare(`
-      SELECT COUNT(*) AS count ${baseQuery}
-      WHERE ${bannedCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
-    `);
+    const bannedSql = `SELECT COUNT(*) AS count ${baseQuery}
+      WHERE ${bannedCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+    const bannedStmt = this._getStmt(`${stmtCacheKey}_banned`, bannedSql);
     const bannedResult = bannedStmt.all(...params);
     const banned = bannedResult[0].count;
 
     // Get attention count (models whose provider has needs_attention = 1)
     // No redundant JOIN here - already in baseQuery
-    const attentionStmt = this.db.prepare(`
-      SELECT COUNT(*) AS count ${baseQuery}
-      WHERE ${attentionCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}
-    `);
+    const attentionSql = `SELECT COUNT(*) AS count ${baseQuery}
+      WHERE ${attentionCondition}${whereClause ? " AND " + whereClause.slice(6) : ""}`;
+    const attentionStmt = this._getStmt(`${stmtCacheKey}_attention`, attentionSql);
     const attentionResult = attentionStmt.all(...params);
     const attention = attentionResult[0].count;
 
@@ -4390,7 +4399,7 @@ export class DiscountedUCB1Bandit {
       GROUP BY cp.provider
     `;
 
-    const stmt = this.db.prepare(query);
+    const stmt = this._getStmt("getProviders", query);
     const providers = stmt.all();
 
     return providers.map(provider => ({
