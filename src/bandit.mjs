@@ -4524,7 +4524,7 @@ getModelsCapabilities() {
     `;
     
     const stmt = this._getStmt("getSecurityStats", query);
-    const row = stmt.get();
+    const row = stmt.get(now);
     
     return {
       cooldown_count: row.cooldown_count || 0,

@@ -17,6 +17,13 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.50 - 2026-12-08
+
+#### Fixed
+- **bandit.mjs**: Fixed SQL error "Too few parameter values were provided" in `getSecurityStats()` by passing `now` timestamp to `stmt.get()` for the `cooldown_until > ?` query parameter
+- **scripts/add-columns-migrations.sql**: Fixed SQLite compatibility by removing unsupported `IF NOT EXISTS` clause from `ALTER TABLE ADD COLUMN` statements
+- **Database**: Added `needs_attention` column to `models` table to support Security tab functionality
+
 ### v0.53.49 - 2026-12-07
 
 #### Added

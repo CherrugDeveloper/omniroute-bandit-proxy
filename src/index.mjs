@@ -1635,7 +1635,7 @@ app.get("/v1/models/capabilities", requireAuth, (req, res) => {
 app.get("/v1/providers", requireAuth, (req, res) => {
   try {
     const providers = bandit.getProviders();
-    res.json({ providers });
+    res.json(providers);
   } catch (e) {
     slogError("[API] Errore /v1/providers:", e.message);
     res.status(500).json({ error: e.message });

@@ -5,6 +5,13 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.50] - 2026-12-08
+
+### Fixed
+- **bandit.mjs**: Fixed SQL error "Too few parameter values were provided" in `getSecurityStats()` by passing `now` timestamp to `stmt.get()` for the `cooldown_until > ?` query parameter
+- **scripts/add-columns-migrations.sql**: Fixed SQLite compatibility by removing unsupported `IF NOT EXISTS` clause from `ALTER TABLE ADD COLUMN` statements
+- **Database**: Added `needs_attention` column to `models` table to support Security tab functionality
+
 ## [0.53.49] - 2026-12-07
 
 ### Added
