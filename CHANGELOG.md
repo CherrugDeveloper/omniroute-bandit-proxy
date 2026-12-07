@@ -13,6 +13,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ### Fixed
 - **public/dashboard.html**: Fixed `currentTab is not defined` error in `renderTrainAll()` function by properly initializing the variable in `switchTab()`
+- **public/dashboard.html**: Changed `console.error` to `console.debug` for AbortError handling in `fetchActive()` - AbortError is expected behavior when switching dashboard tabs and should not be logged as errors
 
 ## [0.53.48] - 2026-12-07
 

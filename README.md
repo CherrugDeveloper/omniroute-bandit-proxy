@@ -25,6 +25,7 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 
 #### Fixed
 - **public/dashboard.html**: Fixed `currentTab is not defined` error in `renderTrainAll()` function by properly initializing the variable in `switchTab()`
+- **public/dashboard.html**: Changed `console.error` to `console.debug` for AbortError handling in `fetchActive()` - AbortError is expected behavior when switching dashboard tabs and should not be logged as errors
 
 ### v0.53.48 - 2026-12-07
 

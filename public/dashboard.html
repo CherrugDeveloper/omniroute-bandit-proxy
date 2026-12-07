@@ -5388,7 +5388,12 @@
                     doDomUpdate();
                 }
             } catch (e) {
-                console.error('[DEBUG Dashboard] fetchActive error:', e);
+                // AbortError is expected when switching dashboard tabs - previous model fetch requests get cancelled
+                if (e.name === 'AbortError') {
+                    console.debug('[DEBUG Dashboard] fetchActive aborted:', e.message);
+                } else {
+                    console.error('[DEBUG Dashboard] fetchActive error:', e);
+                }
             }
         }
         // ============= INIT =============
