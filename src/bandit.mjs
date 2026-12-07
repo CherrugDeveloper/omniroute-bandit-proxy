@@ -2080,6 +2080,11 @@ export class DiscountedUCB1Bandit {
     if (/unknown model|model_not_found|model not found|not available in active live catalog|not found in active live catalog|does not exist|no longer available|invalid model/i.test(modelNotFoundMsg) && !/^not available$/i.test(modelNotFoundMsg)) {
       return { action: "cooldown-model", scope: "model", reason: "model-not-found", cooldownMs: 300000, category: "TRANSIENT" };
     }
+    // NEW: Generic 404 Not Found errors - treat as transient (5min cooldown)
+    // Bare 404 status without specific "model not found" context should NOT trigger permanent ban
+    if (status === 404 && /^404$/i.test(message)) {
+      return { action: "cooldown-model", scope: "model", reason: "transient-404", cooldownMs: 120000, category: "TRANSIENT" };
+    }
     // Upstream bug (Assignment to constant) -> ban-model
     if (/Assignment to constant variable/i.test(message)) {
       return { action: "ban-model", scope: "model", reason: "upstream-bug", category: "PERMANENT" };
@@ -4404,39 +4409,161 @@ export class DiscountedUCB1Bandit {
     return result;
   }
 
-  getProviders() {
-    const now = Date.now();
+  getModelsPerformance() {
+  // Performance tab: returns models with their UCB1 scores and performance metrics
+  // Filters out models without observations (N < 3) and permanently banned/degraded models
+  const now = Date.now();
+  const models = this.getModels("prod", { minN: 3, minAvg: 0 });
+  
+  return models.map(m => {
+    // Detect mode from model name patterns
+    const mode = this._detectModelMode(m.id);
+    
+    // Calculate UCB1 score
+    // Quality-to-Speed ratio: avg_reward * (baselineLatency / actualLatency)
+    const avgReward = m.avg;
+    const avgLatency = m.avg_latency || 250;
+    const baselineLatency = 500;
+    const latencyFactor = baselineLatency / Math.max(avgLatency, 100);
+    const qualitySpeedScore = avgReward * latencyFactor;
+    
+    // UCB1 score with exploration bonus
+    // For models with N >= 3: avg + exploration, scaled by quality-speed
+    const explorationBonus = 0.5 * Math.sqrt(Math.log(Math.max(m.N || 1) + 1) / Math.max(m.N, 1));
+    const ucb1Score = (avgReward + explorationBonus) * latencyFactor;
+    
+    // Apply profile multiplier if applicable
+    const mult = profileMultiplier({ profile: 'general' }, m.id);
+    const finalScore = ucb1Score * mult;
+    
+    return {
+      id: m.id,
+      provider: m.provider,
+      mode: mode,
+      n: m.N,
+      avg_reward: avgReward,
+      success_rate: m.success_rate || 1.0,
+      avg_latency: avgLatency,
+      ucb1_score: finalScore
+    };
+  }).filter(m => m.n >= 1 && !m.permanent && !m.degraded);
+}
 
-    // Use catalog distinct providers as base so all providers present in catalog (even without history) are included
-    const query = `
-      SELECT
-        cp.provider,
-        COALESCE(ph.fails, 0) AS fails,
-        COALESCE(ph.cooldown_until, 0) AS cooldown_until,
-        COALESCE(ph.permanent, 0) AS permanent,
-        COALESCE(ph.needs_attention, 0) AS needs_attention,
-        ph.attention_reason,
-        COUNT(c.id) AS modelCount
-      FROM (SELECT DISTINCT provider FROM catalog) cp
-      LEFT JOIN provider_history ph ON cp.provider = ph.provider
-      LEFT JOIN catalog c ON c.provider = cp.provider
-      GROUP BY cp.provider
-    `;
+getModelsCapabilities() {
+  // Capabilities tab: returns models with their capabilities and supported modes
+  const now = Date.now();
+  const models = this.getModels("prod", { minN: 0 });
+  
+  return models.map(m => {
+    // Detect mode from model name patterns
+    const mode = this._detectModelMode(m.id);
+    
+    // Build capabilities object from catalog columns
+    const capabilities = {
+      image_generation: !!m.supports_image_generation,
+      vision: !!m.supports_vision,
+      function_calling: !!m.supports_tools,
+      reasoning: mode === 'reasoning' || /thinking|o1|o3|o4|qwq/i.test(m.id.toLowerCase()),
+      web_search: false // Will be determined by provider or model patterns
+    };
+    
+    // Detect web_search capability from provider patterns
+    if (m.provider === 'exa' || m.provider === 'tavily' || /web-search|websearch/i.test(m.id)) {
+      capabilities.web_search = true;
+    }
+    
+    // Build modes object - determine what modes are supported
+    const modes = {};
+    const lowerId = m.id.toLowerCase();
+    
+    // Basic modes based on model type
+    modes.chat = true;
+    modes.code = /coder|codestral|code[-_]|deepseek.*cod|qwen.*cod|starcoder|devstral/i.test(lowerId);
+    modes.reasoning = /thinking|o1|o3|o4|qwq|reasoning/i.test(lowerId);
+    modes.summarizer = /summar/i.test(lowerId) || m.id.toLowerCase().includes('summar');
+    
+    // Additional modes based on capabilities
+    if (capabilities.image_generation) {
+      modes.image_generation = true;
+    }
+    if (capabilities.vision) {
+      modes.vision = true;
+    }
+    if (capabilities.function_calling) {
+      modes.function_calling = true;
+    }
+    
+    // Exclude non-chat models
+    if (/^(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)/i.test(lowerId)) {
+      modes.chat = false;
+      modes.code = false;
+    }
+    
+    return {
+      id: m.id,
+      provider: m.provider,
+      capabilities,
+      modes
+    };
+  }).filter(m => m.id);
+}
 
-    const stmt = this._getStmt("getProviders", query);
-    const providers = stmt.all();
-
-    return providers.map(provider => ({
-      provider: provider.provider,
-      fails: provider.fails,
-      cooldown_until: provider.cooldown_until,
-      cooldownRemaining: provider.cooldown_until > now ? provider.cooldown_until - now : 0,
-      permanent: provider.permanent === 1,
-      needs_attention: provider.needs_attention === 1,
-      attention_reason: provider.attention_reason,
-      modelCount: provider.modelCount
-    }));
+_detectModelMode(modelId) {
+  // Detect the primary mode for a model based on its name and characteristics
+  const lowerId = modelId.toLowerCase();
+  
+  // Thinking/reasoning models
+  if (/thinking|o1|o3|o4|qwq|reasoning/i.test(lowerId)) {
+    return 'reasoning';
   }
+  
+  // Code models
+  if (/coder|codestral|code[-_]|deepseek.*cod|qwen.*cod|starcoder|devstral/i.test(lowerId)) {
+    return 'code';
+  }
+  
+  // Summarizer models
+  if (/summar|summary/i.test(lowerId)) {
+    return 'summarizer';
+  }
+  
+  // Default to general for most chat models
+  return 'general';
+}
+
+getProviders() {
+  const now = Date.now();
+
+  // Use catalog distinct providers as base so all providers present in catalog (even without history) are included
+  const query = `
+    SELECT
+      cp.provider,
+      COALESCE(ph.fails, 0) AS fails,
+      COALESCE(ph.cooldown_until, 0) AS cooldown_until,
+      COALESCE(ph.permanent, 0) AS permanent,
+      COALESCE(ph.needs_attention, 0) AS needs_attention,
+      ph.attention_reason,
+      COUNT(c.id) AS modelCount
+    FROM (SELECT DISTINCT provider FROM catalog) cp
+    LEFT JOIN provider_history ph ON cp.provider = ph.provider
+    LEFT JOIN catalog c ON c.provider = cp.provider
+    GROUP BY cp.provider
+  `;
+
+  const stmt = this._getStmt("getProviders", query);
+  const providers = stmt.all();
+
+  return providers.map(provider => ({
+    provider: provider.provider,
+    fails: provider.fails,
+    cooldown_until: provider.cooldown_until,
+    cooldownRemaining: provider.cooldown_until > now ? provider.cooldown_until - now : 0,
+    permanent: provider.permanent === 1,
+    needs_attention: provider.needs_attention === 1,
+    attention_reason: provider.attention_reason,
+    modelCount: provider.modelCount
+  }));
+}
 
   getTrainingStatus() {
     try {

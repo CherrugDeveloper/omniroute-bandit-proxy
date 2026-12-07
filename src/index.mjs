@@ -1603,6 +1603,26 @@ app.get("/v1/models/summary", requireAuth, (req, res) => {
   }
 });
 
+app.get("/v1/models/performance", requireAuth, (req, res) => {
+  try {
+    const models = bandit.getModelsPerformance();
+    res.json(models);
+  } catch (e) {
+    slogError("[API] Errore /v1/models/performance:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/v1/models/capabilities", requireAuth, (req, res) => {
+  try {
+    const models = bandit.getModelsCapabilities();
+    res.json(models);
+  } catch (e) {
+    slogError("[API] Errore /v1/models/capabilities:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
 app.get("/v1/providers", requireAuth, (req, res) => {
   try {
     const providers = bandit.getProviders();

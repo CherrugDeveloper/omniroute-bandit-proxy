@@ -5,6 +5,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.48] - 2026-12-07
+
+### Added
+- **API Endpoints**: Added `/v1/models/performance` and `/v1/models/capabilities` endpoints for dashboard Performance and Capabilities tabs
+- **bandit.mjs**: Added `getModelsPerformance()` method to return models with UCB1 scores and performance metrics for the Performance tab
+- **bandit.mjs**: Added `getModelsCapabilities()` method to return models with their capabilities (image_generation, vision, function_calling, reasoning, web_search) and supported modes
+- **bandit.mjs**: Added `_detectModelMode()` helper method to detect model mode based on naming patterns
+
+### Fixed
+- **config/bandit.json**: Fixed 404 pattern to match exact status 404 only (was matching "not found" strings too broadly)
+- **config/bandit.json**: Reduced cooldown for upstream-error (502/503/504) from 60000ms to 60000ms for better transient error handling
+- **Pattern order**: Ensured Playwright/Cloudflare 502/503 patterns precede generic 5xx patterns for correct classification
+
 ## [0.53.47] - 2026-12-07
 
 ### Fixed
