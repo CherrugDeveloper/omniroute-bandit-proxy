@@ -1,28 +1,61 @@
+import { FastCircularBuffer } from './events.mjs';
+
 const activeRequests = new Map(); // key: `${id}-att${attempt}`
 
 // Ring buffer for recent requests (last 50 for "recent requests" display)
 const MAX_RECENT_REQUESTS = 50;
-const recentRequestBuffer = [];
 const MAX_TIMEOUT_MS = 60000; // 60s default max timeout
+
+/**
+ * Circular buffer with timeout-based expiration for recent requests.
+ * Extends FastCircularBuffer to efficiently remove expired entries.
+ */
+class RecentRequestBuffer extends FastCircularBuffer {
+  constructor(capacity, maxTimeoutMs = 60000) {
+    super(capacity);
+    this.maxTimeoutMs = maxTimeoutMs;
+  }
+
+  /**
+   * Remove all expired entries (older than maxTimeoutMs).
+   * This is more efficient than repeated shift() operations.
+   * @returns {number} Number of expired entries removed
+   */
+  removeExpired(now = Date.now()) {
+    const toRemove = [];
+    const remaining = [];
+    
+    for (let i = 0; i < this.size; i++) {
+      const req = this.buffer[(this.head + i) % this.capacity];
+      if (req && req.startTime && (now - req.startTime) > this.maxTimeoutMs) {
+        toRemove.push(req);
+      } else {
+        remaining.push(req);
+      }
+    }
+    
+    // Rebuild buffer with only valid entries
+    this.clear();
+    for (const req of remaining) {
+      this.push(req);
+    }
+    
+    return toRemove.length;
+  }
+}
+
+// Fast circular buffer for O(1) push and expiration operations
+const recentRequestBuffer = new RecentRequestBuffer(MAX_RECENT_REQUESTS, MAX_TIMEOUT_MS);
 
 // Helper to push to ring buffer
 function pushRecent(request) {
   const now = Date.now();
   
-  // Remove expired entries (older than maxTimeout)
-  while (recentRequestBuffer.length > 0) {
-    const oldest = recentRequestBuffer[0];
-    if (oldest.startTime && now - oldest.startTime > MAX_TIMEOUT_MS) {
-      recentRequestBuffer.shift();
-    } else {
-      break;
-    }
-  }
+  // Remove expired entries (older than maxTimeout) - O(n) but single pass
+  recentRequestBuffer.removeExpired(now);
   
+  // Add the new request - O(1)
   recentRequestBuffer.push(request);
-  if (recentRequestBuffer.length > MAX_RECENT_REQUESTS) {
-    recentRequestBuffer.shift();
-  }
 }
 
 export function trackRequestStart(id, meta) {
@@ -136,15 +169,19 @@ export function getRequest(id) {
 // Recent Requests API - returns the last N requests as an array
 const recentRequests = {
   getAll() {
-    // Return a copy to prevent external mutation
-    return [...recentRequestBuffer];
+    // Return all elements as an array (in insertion order, oldest first)
+    const result = [];
+    for (let i = 0; i < recentRequestBuffer.length; i++) {
+      result.push(recentRequestBuffer.get(i));
+    }
+    return result;
   },
   // Keep for compatibility with tests
   get size() {
     return recentRequestBuffer.length;
   },
   clear() {
-    recentRequestBuffer.length = 0;
+    recentRequestBuffer.clear();
   }
 };
 

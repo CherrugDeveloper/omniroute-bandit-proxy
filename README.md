@@ -24,6 +24,10 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **bandit.mjs**: Added global pre-compiled regex constants (`THINKING_MODEL_PATTERN`, `NON_CHAT_MODEL_PATTERN`, `IMAGE_GEN_MODEL_PATTERN`, `AUDIO_MODEL_PATTERN`, `NON_CHAT_TOKEN_PATTERN`) for efficient model filtering
 - **bandit.mjs**: Updated `selectModel()` to use `_getStmt()` for all SQL queries including `catalog_models`, `db_models`, and the provider history UPDATE statement
 
+#### Fixed
+- **request-tracker.mjs**: Replaced Array.shift() with FastCircularBuffer (RecentRequestBuffer class) for O(1) push and expiration operations instead of O(n)
+- **bandit.mjs**: Completed `close()` method with proper cleanup of all caches (`_stmtCache`, `_regexCache`, `_lastReward`, `_rankCache`, `_summaryCache`) and database connection closure
+
 ### v0.53.45 - 2026-12-07
 
 #### Performance

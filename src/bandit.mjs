@@ -4504,10 +4504,18 @@ export class DiscountedUCB1Bandit {
     }
   }
 
-  close() {
+  async close() {
       if (this.quota && typeof this.quota.stopBackgroundRoller === "function") {
           this.quota.stopBackgroundRoller();
       }
+      // Cleanup caches
+      this._stmtCache.clear();
+      this._regexCache.clear();
+      this._lastReward.clear();
+      this._rankCache.map.clear();
+      this._rankCache = { at: 0, map: new Map() };
+      this._summaryCache = { at: 0, data: null };
+      // Close database connection
       if (this.db) {
           this.db.close();
       }

@@ -8,63 +8,7 @@
  * for real-time visibility into model bans, cooldowns, and provider health.
  */
 
-import { createPunishmentEvents, EVENT_TYPES } from './events.mjs';
-
-/**
- * Fast circular buffer O(1) implementation for event history
- */
-class FastCircularBuffer {
-  constructor(capacity) {
-    this.capacity = capacity;
-    this.buffer = new Array(capacity);
-    this.head = 0;  // indice del primo elemento (oldest)
-    this.tail = 0;  // indice del prossimo elemento vuoto
-    this.size = 0;  // numero di elementi attualmente nel buffer
-  }
-
-  push(item) {
-    this.buffer[this.tail] = item;
-    this.tail = (this.tail + 1) % this.capacity;
-    
-    if (this.size < this.capacity) {
-      this.size++;
-    } else {
-      // Buffer pieno: head avanza per far spazio
-      this.head = (this.head + 1) % this.capacity;
-    }
-  }
-
-  // Get all elements in reverse order (newest first) - O(n)
-  getAllReverse() {
-    const result = [];
-    // Iterate from newest to oldest
-    for (let i = this.size - 1; i >= 0; i--) {
-      result.push(this.buffer[(this.head + i) % this.capacity]);
-    }
-    return result;
-  }
-
-  slice(start, end) {
-    const result = [];
-    const actualStart = start !== undefined ? start : 0;
-    const actualEnd = end !== undefined ? end : this.size;
-    
-    for (let i = actualStart; i < actualEnd && i < this.size; i++) {
-      result.push(this.buffer[(this.head + i) % this.capacity]);
-    }
-    return result;
-  }
-
-  clear() {
-    this.head = 0;
-    this.tail = 0;
-    this.size = 0;
-  }
-
-  get length() {
-    return this.size;
-  }
-}
+import { createPunishmentEvents, EVENT_TYPES, FastCircularBuffer } from './events.mjs';
 
 /**
  * StatsAggregator class - maintains real-time stats from punishment events.

@@ -17,7 +17,7 @@ import { EventEmitter } from 'node:events';
 /**
  * Fast circular buffer O(1) implementation for event history
  */
-class FastCircularBuffer {
+export class FastCircularBuffer {
   constructor(capacity) {
     this.capacity = capacity;
     this.buffer = new Array(capacity);
