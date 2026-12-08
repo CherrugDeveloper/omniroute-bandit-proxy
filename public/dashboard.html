@@ -2803,7 +2803,7 @@
                 loadScripts();
             } else if (tabName === 'performance') {
                 // Load providers for filter dropdown
-                fetch('/v1/providers')
+                apiFetch('/v1/providers')
                     .then(r => r.json())
                     .then(providers => {
                         const select = document.getElementById('performance-filter-provider');
@@ -2814,7 +2814,7 @@
                     });
                 renderPerformanceTab();
             } else if (tabName === 'capabilities') {
-                fetch('/v1/providers')
+                apiFetch('/v1/providers')
                     .then(r => r.json())
                     .then(providers => {
                         const select = document.getElementById('capabilities-filter-provider');
@@ -2959,7 +2959,7 @@
             const tbody = document.getElementById('performance-table-body');
             if (!tbody) return;
 
-            fetch('/v1/models/performance')
+            apiFetch('/v1/models/performance')
                 .then(r => r.json())
                 .then(data => {
                     if (!Array.isArray(data) || data.length === 0) {
@@ -3006,7 +3006,7 @@
             const tbody = document.getElementById('capabilities-table-body');
             if (!tbody) return;
 
-            fetch('/v1/models/capabilities')
+            apiFetch('/v1/models/capabilities')
                 .then(r => r.json())
                 .then(data => {
                     if (!Array.isArray(data) || data.length === 0) {
@@ -3058,7 +3058,7 @@
         }
 
         function renderSecurityTab() {
-            fetch('/v1/dashboard/security')
+            apiFetch('/v1/dashboard/security')
                 .then(r => r.json())
                 .then(data => {
                     document.getElementById('security-cooldown-count').textContent = data.cooldown_count || 0;

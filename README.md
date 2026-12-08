@@ -17,6 +17,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.51 - 2026-12-08
+
+#### Fixed
+- **public/dashboard.html**: Fixed authentication error "providers.map is not a function" by replacing `fetch()` calls with `apiFetch()` in switchTab() for performance/capabilities tabs and renderPerformanceTab(), renderCapabilitiesTab(), renderSecurityTab() functions to include the `x-api-token` header in all API requests
+
 ### v0.53.50 - 2026-12-08
 
 #### Fixed
