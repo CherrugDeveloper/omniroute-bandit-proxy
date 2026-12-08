@@ -7,6 +7,9 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## [0.53.52] - 2026-12-08
 
+### Fixed
+- **public/dashboard.html**: Fixed HTML structure with unclosed/misnested div elements causing tab-scripts and subsequent tabs (performance, capabilities, security, consideration) to be nested incorrectly; all tab-content divs are now proper siblings at the same DOM level
+
 ### Changed
 - **public/dashboard.html**: Moved quick action bar from top to bottom of all dashboard tabs for consistent placement with Logs tab layout; added missing quick action bar in Train tab
 
