@@ -1478,6 +1478,18 @@
     </div>
 
     <div id="tab-models" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="filter-bar" id="models-filter-form">
             <input type="text" class="filter-input" id="models-filter-search" placeholder="🔍 Cerca per ID modello (es. llama3...)">
             <select class="filter-input" id="models-filter-provider">
@@ -1520,6 +1532,18 @@
         </div>
     </div>
     <div id="tab-train" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="filter-bar" id="train-filter-form">
             <input type="text" class="filter-input" id="models-filter-search-train" placeholder="🔍 Cerca per ID modello (es. llama3...)">
             <select class="filter-input" id="models-filter-provider-train">
@@ -1563,6 +1587,18 @@
         <div id="train-helper-text" class="helper-text">Modelli testati dal training daemon. I dati sono isolati da quelli di produzione.</div>
     </div>
     <div id="tab-modes" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="card">
             <div class="stats-container" id="modes-stats">Caricamento...</div>
         </div>
@@ -1603,6 +1639,18 @@
     </div>
 
     <div id="tab-providers" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="table-wrapper">
             <table>
                 <thead>
@@ -1627,6 +1675,18 @@
     </div>
 
     <div id="tab-scripts" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div id="script-output-container" style="display:none; margin-bottom:15px; padding:12px; background:#161b22; border:1px solid #30363d; border-radius:6px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
                 <h3 id="script-output-title">Output Script</h3>
@@ -1671,6 +1731,18 @@
     </div>
 
     <div id="tab-performance" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="filter-bar" id="performance-filter-form" style="margin-bottom:15px;">
             <input type="text" class="filter-input" id="performance-filter-search" placeholder="🔍 Cerca per modello/provider...">
             <select class="filter-input" id="performance-filter-mode">
@@ -1709,6 +1781,18 @@
     </div>
 
     <div id="tab-capabilities" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="filter-bar" id="capabilities-filter-form" style="margin-bottom:15px;">
             <input type="text" class="filter-input" id="capabilities-filter-search" placeholder="🔍 Cerca per modello/provider...">
             <label style="display:flex; align-items:center; gap:6px; padding:2px 8px; background:#30363d; border-radius:4px; font-size:12px;">
@@ -1741,6 +1825,18 @@
     </div>
 
     <div id="tab-security" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px; margin-bottom:15px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px; margin-bottom:15px;">
             <h3 style="margin:0 0 12px 0; color:#58a6ff; font-size:15px; display:flex; align-items:center; gap:8px;">
                 <span>🛡️</span> Sistema di Sicurezza Bandit
@@ -1768,6 +1864,18 @@
     </div>
 
     <div id="tab-consideration" class="tab-content">
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+            </div>
+        </div>
         <div class="card" style="margin-bottom:15px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h3 style="margin:0; color:#58a6ff; font-size:15px; display:flex; align-items:center; gap:8px;">
