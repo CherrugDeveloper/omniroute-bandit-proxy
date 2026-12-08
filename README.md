@@ -17,6 +17,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.53 - 2026-12-08
+
+#### Fixed
+- **Dashboard Structure**: Corrected unclosed `tab-scripts` container tag and cleaned up residual duplicate Quick Action action bars across tabs (Performance, Capabilities, Scripts) in `public/dashboard.html`, ensuring all 10 tab containers are properly balanced first-level sibling elements in the DOM
+
 ### v0.53.52 - 2026-12-08
 
 #### Changed

@@ -1728,88 +1728,76 @@
                   </div>
               </div>
           </div>
-      
+  
           <div id="tab-performance" class="tab-content">
-        <!-- Quick Actions -->
-        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
-                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
-                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
-                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
-                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
-                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
-                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
-            </div>
-        </div>
-        <div class="filter-bar" id="performance-filter-form" style="margin-bottom:15px;">
-            <input type="text" class="filter-input" id="performance-filter-search" placeholder="🔍 Cerca per modello/provider...">
-            <select class="filter-input" id="performance-filter-mode">
-                <option value="">Tutti i modi</option>
-                <option value="production">Produzione</option>
-                <option value="exploit">Exploit</option>
-                <option value="training">Training</option>
-            </select>
-            <select class="filter-input" id="performance-filter-provider">
-                <option value="">Tutti i providers</option>
-                <!-- Popolato da /v1/providers -->
-            </select>
-            <button id="performance-reset-filters" class="btn">Reset filtri</button>
-        </div>
-        <div class="card" style="margin-top:10px;">
-            <h3>📊 Statistiche di Performance</h3>
-            <div class="stats-grid">
-                <div class="stat-card">
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start;">
-                        <div style="display:flex; gap:2px; align-items:center;">
-                            <span>🕒 Totale</span>
-                        </div>
-                        <div class="mono" style="font-size:18px; font-weight:bold; color:#58a6ff;" id="perf-total-count">0</div>
-                    </div>
-                    <div style="display:flex; gap:2px; align-items:center; margin-top:4px;">
-                        <div class="stat-bar" style="width:100%; height:8px; background:#21262d; border-radius:4px; overflow:hidden;">
-                            <div style="width:0%; height:100%; background:#58a6ff;"></div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-        <div class="table-wrapper" style="max-height: 400px; overflow-y: auto;">
-            <table style="width: 100%; table-layout: fixed;">
-                <thead>
-                    <tr style="border-bottom: 1px solid #30363d; background:#161b22;">
-                        <th style="padding: 6px 8px; width: 50px;">#</th>
-                        <th style="padding: 6px 8px; width: 180px;">Modello ID</th>
-                        <th style="padding: 6px 8px; width: 100px;">Provider</th>
-                        <th style="padding: 6px 8px; width: 70px;">Modalità</th>
-                        <th style="padding: 6px 8px; width: 60px; text-align: center;" title="Numero di richieste soddisfatte">N</th>
-                        <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Reward medio (valore UCB1)">Avg Reward</th>
-                        <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Tasso di successo (%)">Success Rate</th>
-                        <th style="padding: 6px 8px; width: 80px; text-align: center;" title="Latency media in ms">Avg Latency</th>
-                        <th style="padding: 6px 8px; width: 60px; text-align: center;">UCB1 Score</th>
-                    </tr>
-                </thead>
-                <tbody id="performance-table-body">
-                    <tr><td colspan="9" style="text-align:center; color:#8b949e; padding:20px;">Caricamento performance in corso...</td></tr>
-                </tbody>
-            </table>
-        </div>
-    </div>
-
-    <div id="tab-capabilities" class="tab-content">
-        <!-- Quick Actions -->
-        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
-                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
-                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
-                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
-                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
-                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
-                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
-            </div>
-        </div>
-        <div class="filter-bar" id="capabilities-filter-form" style="margin-bottom:15px;">
+              <div class="filter-bar" id="performance-filter-form" style="margin-bottom:15px;">
+                  <input type="text" class="filter-input" id="performance-filter-search" placeholder="🔍 Cerca per modello/provider...">
+                  <select class="filter-input" id="performance-filter-mode">
+                      <option value="">Tutti i modi</option>
+                      <option value="production">Produzione</option>
+                      <option value="exploit">Exploit</option>
+                      <option value="training">Training</option>
+                  </select>
+                  <select class="filter-input" id="performance-filter-provider">
+                      <option value="">Tutti i providers</option>
+                      <!-- Popolato da /v1/providers -->
+                  </select>
+                  <button id="performance-reset-filters" class="btn">Reset filtri</button>
+              </div>
+              <div class="card" style="margin-top:10px;">
+                  <h3>📊 Statistiche di Performance</h3>
+                  <div class="stats-grid">
+                      <div class="stat-card">
+                          <div style="display:flex; justify-content:space-between; align-items:flex-start;">
+                              <div style="display:flex; gap:2px; align-items:center;">
+                                  <span>🕒 Totale</span>
+                              </div>
+                              <div class="mono" style="font-size:18px; font-weight:bold; color:#58a6ff;" id="perf-total-count">0</div>
+                          </div>
+                          <div style="display:flex; gap:2px; align-items:center; margin-top:4px;">
+                              <div class="stat-bar" style="width:100%; height:8px; background:#21262d; border-radius:4px; overflow:hidden;">
+                                  <div style="width:0%; height:100%; background:#58a6ff;"></div>
+                              </div>
+                          </div>
+                      </div>
+                  </div>
+              </div>
+              <div class="table-wrapper" style="max-height: 400px; overflow-y: auto;">
+                  <table style="width: 100%; table-layout: fixed;">
+                      <thead>
+                          <tr style="border-bottom: 1px solid #30363d; background:#161b22;">
+                              <th style="padding: 6px 8px; width: 50px;">#</th>
+                              <th style="padding: 6px 8px; width: 180px;">Modello ID</th>
+                              <th style="padding: 6px 8px; width: 100px;">Provider</th>
+                              <th style="padding: 6px 8px; width: 70px;">Modalità</th>
+                              <th style="padding: 6px 8px; width: 60px; text-align: center;" title="Numero di richieste soddisfatte">N</th>
+                              <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Reward medio (valore UCB1)">Avg Reward</th>
+                              <th style="padding: 6px 8px; width: 70px; text-align: center;" title="Tasso di successo (%)">Success Rate</th>
+                              <th style="padding: 6px 8px; width: 80px; text-align: center;" title="Latency media in ms">Avg Latency</th>
+                              <th style="padding: 6px 8px; width: 60px; text-align: center;">UCB1 Score</th>
+                          </tr>
+                      </thead>
+                      <tbody id="performance-table-body">
+                          <tr><td colspan="9" style="text-align:center; color:#8b949e; padding:20px;">Caricamento performance in corso...</td></tr>
+                      </tbody>
+                  </table>
+              </div>
+              <!-- Quick Actions -->
+              <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+                  <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                      <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                      <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                      <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                      <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                      <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                      <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                      <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
+                  </div>
+              </div>
+          </div>
+      
+          <div id="tab-capabilities" class="tab-content">
+              <div class="filter-bar" id="capabilities-filter-form" style="margin-bottom:15px;">
             <input type="text" class="filter-input" id="capabilities-filter-search" placeholder="🔍 Cerca per modello/provider...">
             <label style="display:flex; align-items:center; gap:6px; padding:2px 8px; background:#30363d; border-radius:4px; font-size:12px;">
                 <input type="checkbox" id="cap-filter-image" checked style="width:16px; height:16px;">
@@ -1838,9 +1826,6 @@
                 </tbody>
             </table>
         </div>
-    </div>
-
-    <div id="tab-security" class="tab-content">
         <!-- Quick Actions -->
         <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -1853,6 +1838,9 @@
                 <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
             </div>
         </div>
+    </div>
+
+    <div id="tab-security" class="tab-content">
         <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px; margin-bottom:15px;">
             <h3 style="margin:0 0 12px 0; color:#58a6ff; font-size:15px; display:flex; align-items:center; gap:8px;">
                 <span>🛡️</span> Sistema di Sicurezza Bandit
@@ -1877,9 +1865,6 @@
                 </div>
             </div>
         </div>
-    </div>
-
-    <div id="tab-consideration" class="tab-content">
         <!-- Quick Actions -->
         <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -1892,6 +1877,9 @@
                 <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
             </div>
         </div>
+    </div>
+
+    <div id="tab-consideration" class="tab-content">
         <div class="card" style="margin-bottom:15px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h3 style="margin:0; color:#58a6ff; font-size:15px; display:flex; align-items:center; gap:8px;">
@@ -1929,6 +1917,18 @@
                         <tr><td colspan="8" style="text-align:center; color:#8b949e; padding:20px;">Caricamento considerazioni in corso...</td></tr>
                     </tbody>
                 </table>
+            </div>
+        </div>
+        <!-- Quick Actions -->
+        <div class="card" style="background:#161b22; border:1px solid #30363d; border-radius:6px; padding:10px 12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "start")' title="Avvia il daemon di training">▶ Start Daemon</button>
+                <button class="btn btn-sm" onclick='quickAction("train-ctl.sh", "stop")' title="Ferma il daemon di training">⏹ Stop Daemon</button>
+                <button class="btn btn-sm" onclick="switchTab('scripts'); streamTrainingLogs();" title="Visualizza i log del training in tempo reale">📊 Log Training</button>
+                <span style="width:1px; height:24px; background:#30363d; margin:0 4px;"></span>
+                <button class="btn btn-sm" onclick='quickAction("restart-safe.sh")' title="Riavvia il servizio proxy e apre la dashboard in modalità PWA al completamento">🔄↻ Restart & Refresh</button>
+                <button class="btn btn-sm" onclick="resetAllStatsAndLogs()" title="Reset all statistics, counters, punishment events, and request history">🗑️ Reset All Stats & Logs</button>
+                <button class="btn btn-sm" onclick='quickAction("switch-mode.sh", "prod")' title="Cambia modalità prod">🏭 Mode: Prod</button>
             </div>
         </div>
     </div>

@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.53] - 2026-12-08
+
+### Fixed
+- **public/dashboard.html**: Fixed unclosed `tab-scripts` container tag and cleaned up residual duplicate Quick Action action bars across tabs (Performance, Capabilities, Scripts), ensuring all 10 tab containers are properly balanced first-level sibling elements in the DOM
+
 ## [0.53.52] - 2026-12-08
 
 ### Fixed
