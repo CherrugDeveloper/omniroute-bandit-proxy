@@ -5,13 +5,19 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.52] - 2026-12-08
+
+### Changed
+- **public/dashboard.html**: Moved quick action bar from top to bottom of all dashboard tabs for consistent placement with Logs tab layout; added missing quick action bar in Train tab
+
 ## [0.53.51] - 2026-12-08
 
 ### Added
-- **public/dashboard.html**: Added quick action bar to all dashboard tabs (Models, Train, Modes, Providers, Performance, Capabilities, Security, Consideration) for consistent access to Start Daemon, Stop Daemon, Log Training, Restart & Refresh, Reset All Stats & Logs, and Mode: Prod actions
+- **public/dashboard.html**: Added quick action bar at the bottom of all dashboard tabs (Logs, Models, Train, Modes, Providers, Scripts, Performance, Capabilities, Security, Consideration) for consistent access to Start Daemon, Stop Daemon, Log Training, Restart & Refresh, Reset All Stats & Logs, and Mode: Prod actions
 
 ### Fixed
 - **public/dashboard.html**: Fixed authentication error "providers.map is not a function" by replacing `fetch()` calls with `apiFetch()` in switchTab() for performance/capabilities tabs and renderPerformanceTab(), renderCapabilitiesTab(), renderSecurityTab() functions to include the `x-api-token` header in all API requests
+- **public/dashboard.html**: Fixed missing quick action bar in Logs tab (was inadvertently removed during previous edits)
 
 ## [0.53.50] - 2026-12-08
 

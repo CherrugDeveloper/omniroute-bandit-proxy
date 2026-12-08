@@ -17,10 +17,15 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.52 - 2026-12-08
+
+#### Changed
+- **Dashboard**: Moved quick action bar from top to bottom of all dashboard tabs for consistent placement with Logs tab layout; added missing quick action bar in Train tab
+
 ### v0.53.51 - 2026-12-08
 
 #### Added
-- **Dashboard**: Added quick action bar to all dashboard tabs (Models, Train, Modes, Providers, Performance, Capabilities, Security, Consideration) for consistent access to Start Daemon, Stop Daemon, Log Training, Restart & Refresh, Reset All Stats & Logs, and Mode: Prod actions
+- **Dashboard**: Added quick action bar at the bottom of all dashboard tabs (Logs, Models, Train, Modes, Providers, Scripts, Performance, Capabilities, Security, Consideration) for consistent access to Start Daemon, Stop Daemon, Log Training, Restart & Refresh, Reset All Stats & Logs, and Mode: Prod actions
 
 #### Fixed
 - **public/dashboard.html**: Fixed authentication error "providers.map is not a function" by replacing `fetch()` calls with `apiFetch()` in switchTab() for performance/capabilities tabs and renderPerformanceTab(), renderCapabilitiesTab(), renderSecurityTab() functions to include the `x-api-token` header in all API requests
