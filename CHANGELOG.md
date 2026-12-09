@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.54] - 2026-12-09
+
+### Fixed
+- **public/dashboard.html**: Standardized Quick Actions bar across all dashboard tabs to be pinned at the bottom aligned with the Floating Action Button (FOB), matching the Live Logs tab layout without requiring scrolling
+
 ## [0.53.53] - 2026-12-08
 
 ### Fixed
