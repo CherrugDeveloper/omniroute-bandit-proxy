@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.55] - 2026-12-09
+
+### Fixed
+- **src/bandit.mjs**: Added missing `setPricingFilter()` method that the API endpoint `/v1/config/pricing-filter` was calling, resolving 400 Bad Request errors when updating pricing filter configuration
+- **public/dashboard.html**: Fixed `syncPricingSelectFromConfig()` to correctly map `exclude-paid` filter value instead of incorrectly mapping to `free-only`
+
 ## [0.53.54] - 2026-12-09
 
 ### Fixed

@@ -2497,25 +2497,25 @@
         }
 
         async function toggleConfig(flag, enabled) {
-            try {
-                const r = await fetch('/v1/config/toggle', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json', 'x-api-token': API_TOKEN },
-                    body: JSON.stringify({ flag, enabled })
-                });
-                const d = await r.json();
-                if (flag === 'excludePaid' || flag === 'onlyFree') {
-                    await syncPricingSelectFromConfig(d);
-                } else {
-                    const cb = document.getElementById(`config-${flag === 'excludeThinking' ? 'exclude-thinking' : 'exploit-only'}`);
-                    if (cb) cb.checked = !!d[flag];
+                    try {
+                        const r = await fetch('/v1/config/toggle-bool', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json', 'x-api-token': API_TOKEN },
+                            body: JSON.stringify({ flag, enabled })
+                        });
+                        const d = await r.json();
+                        if (flag === 'excludePaid' || flag === 'onlyFree') {
+                            await syncPricingSelectFromConfig(d);
+                        } else {
+                            const cb = document.getElementById(`config-${flag === 'excludeThinking' ? 'exclude-thinking' : 'exploit-only'}`);
+                            if (cb) cb.checked = !!d[flag];
+                        }
+                    } catch (e) {
+                        console.warn(`[CONFIG] toggle ${flag} failed:`, e);
+                        const cb = document.getElementById(`config-${flag === 'excludeThinking' ? 'exclude-thinking' : 'exploit-only'}`);
+                        if (cb) cb.checked = !enabled;
+                    }
                 }
-            } catch (e) {
-                console.warn(`[CONFIG] toggle ${flag} failed:`, e);
-                const cb = document.getElementById(`config-${flag === 'excludeThinking' ? 'exclude-thinking' : 'exploit-only'}`);
-                if (cb) cb.checked = !enabled;
-            }
-        }
 
         async function updatePricingFilter(value) {
             const r = await apiFetch('/v1/config/pricing-filter', {
@@ -2530,10 +2530,14 @@
             const pricingSelect = document.getElementById('config-pricing-filter');
             if (!pricingSelect) return;
             // Map backend config to frontend dropdown values
-            if (cfg.onlyFree) {
+            // Backend returns: pricingFilter (string) - 'none', 'free-only', 'paid-only', 'exclude-paid'
+            // Frontend dropdown values match backend: 'none', 'free-only', 'paid-only', 'exclude-paid'
+            if (cfg.pricingFilter) {
+                pricingSelect.value = cfg.pricingFilter;
+            } else if (cfg.onlyFree) {
                 pricingSelect.value = 'free-only';
             } else if (cfg.excludePaid) {
-                pricingSelect.value = 'free-only'; // exclude-paid maps to free-only (semantically identical)
+                pricingSelect.value = 'exclude-paid';
             } else {
                 pricingSelect.value = 'none';
             }

@@ -185,6 +185,20 @@ export class DiscountedUCB1Bandit {
     };
   }
 
+  /**
+   * Set the pricing filter for model selection
+   * Valid values: 'none', 'free-only', 'paid-only', 'exclude-paid'
+   * @param {string} filter - The filter to set
+   */
+  setPricingFilter(filter) {
+    const validFilters = ['none', 'free-only', 'paid-only', 'exclude-paid'];
+    const normalizedFilter = String(filter).toLowerCase();
+    if (!validFilters.includes(normalizedFilter)) {
+      throw new Error(`Invalid pricing filter '${filter}'. Valid values: ${validFilters.join(', ')}`);
+    }
+    this.pricingFilter = normalizedFilter;
+  }
+
   _initDB() {
     try {
       this.db.exec(`
