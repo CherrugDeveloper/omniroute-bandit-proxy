@@ -1348,6 +1348,44 @@ export class DiscountedUCB1Bandit {
     return this._lastReward.get(modelId) ?? null;
   }
 
+  /**
+   * Check if a model is paid (not free)
+   * @param {string} modelId - The model ID to check
+   * @returns {boolean} - true if the model is paid, false if free or unknown
+   */
+  isModelPaid(modelId) {
+    const sanitizedId = this._sanitizeModelId(modelId);
+    if (!sanitizedId) return false;
+    
+    // Check catalog for is_paid flag
+    const catalogRow = this.db.prepare(
+      `SELECT is_paid, is_free FROM catalog WHERE id = ?`
+    ).get(sanitizedId);
+    
+    if (catalogRow) {
+      // is_paid = 1 means paid, is_free = 1 means free
+      // If is_paid is explicitly set, use it; otherwise check is_free
+      if (catalogRow.is_paid !== undefined && catalogRow.is_paid !== null) {
+        return catalogRow.is_paid === 1;
+      }
+      if (catalogRow.is_free !== undefined && catalogRow.is_free !== null) {
+        return catalogRow.is_free === 0;
+      }
+    }
+    
+    // Check models table as fallback
+    const modelRow = this.db.prepare(
+      `SELECT is_paid FROM models WHERE id = ?`
+    ).get(sanitizedId);
+    
+    if (modelRow) {
+      return modelRow.is_paid === 1;
+    }
+    
+    // Default to false (free) if model not found
+    return false;
+  }
+
   _getModelCooldownMs(totalFailures) {
     // Exponential backoff: 30s → 2min → 5min → 15min → 30min → 1hr → 2hr → 6hr → 12hr → permanent (10+)
     // totalFailures is the cumulative failure count across restarts

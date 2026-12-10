@@ -17,6 +17,19 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.57 - 2026-12-10
+
+#### Added
+- **src/bandit.mjs**: Added `getEffectiveMaxInput()` (minimum positive value between the catalog `max_input_tokens` and the learned `dynamic_max_tokens`) and `clampOutputTokensToContext()` (clamps an explicitly requested `max_tokens`/`max_completion_tokens` to the space remaining in the model's context window after the estimated input, without ever copying the input limit into the output field or mutating the original body)
+- **src/index.mjs**: In Zoo Mode (non-training) chat completions, the selected model's remaining context space is now computed after per-model auto-compression; output limits above that space are reduced, and models with no remaining space are skipped (session pin removed) instead of being sent an impossible request
+- **API**: `GET /v1/models` responses now include per-model `max_input_tokens` and `context_length`, so clients such as Zoo Code can size their context window dynamically from the selected model's catalog limit
+- **Tests**: Added `__tests__/context-window-clamp.test.js` covering the effective-limit calculation, output clamping, non-mutation of the original body, and the new `getModels()` fields
+
+#### Changed
+- **config/bandit.json**: Refined error pattern matching for improved transient/permanent error distinction and cascade ban prevention.
+- **src/provider-quota.mjs**: Improved quota handling logic.
+- **scripts/reset-bans.mjs**: Enhanced reset logic for robust state recovery.
+
 ### v0.53.56 - 2026-12-10
 
 #### Fixed

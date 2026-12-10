@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 - **API**: `GET /v1/models` responses now include per-model `max_input_tokens` and `context_length`, so clients such as Zoo Code can size their context window dynamically from the selected model's catalog limit
 - **Tests**: Added `__tests__/context-window-clamp.test.js` covering the effective-limit calculation, output clamping, non-mutation of the original body, and the new `getModels()` fields
 
+### Changed
+- **config/bandit.json**: Refined error pattern matching for improved transient/permanent error distinction and cascade ban prevention.
+- **src/provider-quota.mjs**: Improved quota handling logic.
+- **scripts/reset-bans.mjs**: Enhanced reset logic for robust state recovery.
+
 ## [0.53.56] - 2026-12-10
 
 ### Fixed

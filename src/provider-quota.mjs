@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { error as slogError } from "./structured-logger.mjs";
+import { error as slogError, info as slogInfo, debug as slogDebug, warn as slogWarn } from "./structured-logger.mjs";
 
 
 class ProviderQuota {
@@ -340,6 +340,59 @@ class ProviderQuota {
         ).run(resetAtMs, reason, provider);
     }
 
+    snapshotForProvider(providerId) {
+        const now = Date.now();
+        
+        const provider = this.db.prepare(
+            `SELECT * FROM provider_history WHERE provider = ?`
+        ).get(providerId);
+        
+        const providerLimit = this.providerLimits[providerId];
+        
+        // Return null if provider is not configured
+        if (!providerLimit) {
+            return null;
+        }
+        
+        const rpmLimit = providerLimit.rpm || 0;
+        const rpdLimit = providerLimit.rpd || 0;
+
+        const freeLimits = providerLimit.groups && providerLimit.groups.free ? providerLimit.groups.free : { rpm: rpmLimit, rpd: rpdLimit };
+        const paidLimits = providerLimit.groups && providerLimit.groups.paid ? providerLimit.groups.paid : { rpm: rpmLimit, rpd: rpdLimit };
+
+        const freeResets = provider?.quota_resets_at_free || provider?.quota_resets_at || 0;
+        const paidResets = provider?.quota_resets_at_paid || provider?.quota_resets_at || 0;
+
+        return {
+            provider: providerId,
+            rpmLimit,
+            rpdLimit,
+            callsLastMinute: provider?.calls_last_minute || 0,
+            callsToday: provider?.calls_today || 0,
+            quotaResetsAt: provider?.quota_resets_at || 0,
+            quotaReason: provider?.quota_reason || '',
+            quotaExhausted: (provider?.quota_resets_at && provider?.quota_resets_at > now),
+            free: {
+                rpmLimit: freeLimits.rpm,
+                rpdLimit: freeLimits.rpd,
+                callsLastMinute: provider?.calls_last_minute_free || 0,
+                callsToday: provider?.calls_today_free || 0,
+                quotaResetsAt: freeResets,
+                quotaReason: provider?.quota_reason_free || provider?.quota_reason || '',
+                quotaExhausted: freeResets > now
+            },
+            paid: {
+                rpmLimit: paidLimits.rpm,
+                rpdLimit: paidLimits.rpd,
+                callsLastMinute: provider?.calls_last_minute_paid || 0,
+                callsToday: provider?.calls_today_paid || 0,
+                quotaResetsAt: paidResets,
+                quotaReason: provider?.quota_reason_paid || provider?.quota_reason || '',
+                quotaExhausted: paidResets > now
+            }
+        };
+    }
+
     snapshot() {
         const now = Date.now();
         const providers = this.db.prepare(
@@ -388,6 +441,198 @@ class ProviderQuota {
             });
         }
         return result;
+    }
+
+    /**
+     * Resolve the /key and /models URLs for quota sync from a base URL.
+     * - openrouter.ai (any path)      -> https://openrouter.ai/api/v1/{key,models}
+     * - OmniRoute proxy (.../v1)      -> {base}/{key,models}  (proxy token, GET /models)
+     * - bare host without path        -> {origin}/v1/{key,models}
+     */
+    _resolveQuotaUrls(baseUrl) {
+        const trimmed = String(baseUrl).replace(/\/+$/, '');
+        try {
+            const u = new URL(trimmed);
+            if (u.hostname === 'openrouter.ai') {
+                return { keyUrl: 'https://openrouter.ai/api/v1/key', modelsUrl: 'https://openrouter.ai/api/v1/models' };
+            }
+            const path = u.pathname.replace(/\/+$/, '');
+            const apiBase = path ? `${u.origin}${path}` : `${u.origin}/v1`;
+            return { keyUrl: `${apiBase}/key`, modelsUrl: `${apiBase}/models` };
+        } catch {
+            return { keyUrl: `${trimmed}/key`, modelsUrl: `${trimmed}/models` };
+        }
+    }
+
+    /**
+     * Sync provider quota from the provider's API.
+     *
+     * OpenRouter facts (verified live):
+     * - https://openrouter.ai/v1/models        -> 404 HTML (website), NOT an API route
+     * - https://openrouter.ai/api/v1/models    -> 200 public, no X-RateLimit-* headers
+     * - https://openrouter.ai/api/v1/key       -> real quota, but needs a real sk-or-… key
+     * - OmniRoute proxy GET /v1/models         -> 200 with proxy token, no X-RateLimit-* headers
+     * - OmniRoute proxy GET /v1/key            -> 404 unknown route
+     *
+     * Strategy: (1) if the configured key is a real OpenRouter key (sk-or-…),
+     * read true quota from /api/v1/key; (2) otherwise GET /models on the
+     * configured base with the proxy token and parse X-RateLimit-* if ever
+     * exposed; (3) if no headers, report upstream reachable + fall back to
+     * the configured limits in config/provider-limits.json.
+     *
+     * @param {string} providerId - The provider ID (e.g., 'openrouter')
+     * @param {Object} options - Options for the sync
+     * @param {string} options.apiKey - API key for authentication
+     * @param {string} options.baseUrl - Base URL (proxy .../v1 or https://openrouter.ai)
+     * @param {number} options.timeoutMs - Timeout in milliseconds (default: 10000)
+     * @returns {Promise<Object>} - Result with success status and rate limit info
+     */
+    async syncProviderQuota(providerId, options = {}) {
+        const { apiKey, baseUrl, timeoutMs = 10000 } = options;
+        const startTime = Date.now();
+
+        if (!baseUrl) {
+            slogError(`[PROVIDER_QUOTA] syncProviderQuota: No base URL provided for provider ${providerId}`);
+            return { success: false, error: 'No base URL provided' };
+        }
+
+        // Only openrouter is supported for now
+        if (providerId !== 'openrouter') {
+            slogWarn(`[PROVIDER_QUOTA] syncProviderQuota: Provider ${providerId} does not support quota sync via API headers`);
+            return { success: false, error: `Provider ${providerId} does not support quota sync via API headers` };
+        }
+
+        const configured = this.providerLimits[providerId] || {};
+        const configuredLimits = {
+            rpm: configured.rpm ?? null,
+            rpd: configured.rpd ?? null,
+            free: configured.groups?.free ?? null,
+            paid: configured.groups?.paid ?? null
+        };
+
+        const { keyUrl, modelsUrl } = this._resolveQuotaUrls(baseUrl);
+        const headers = { "Content-Type": "application/json" };
+        if (apiKey) {
+            headers.Authorization = `Bearer ${apiKey}`;
+        }
+
+        const fetchGet = async (url) => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), timeoutMs);
+            try {
+                return await fetch(url, { method: "GET", headers, signal: controller.signal });
+            } finally {
+                clearTimeout(timer);
+            }
+        };
+
+        try {
+            // (1) True quota from /api/v1/key — only with a real OpenRouter key.
+            // The OmniRoute proxy token (sk-…) gets 401 here, so skip straight to /models.
+            if (apiKey && /^sk-or-/.test(apiKey)) {
+                const directKeyUrl = 'https://openrouter.ai/api/v1/key';
+                const keyResp = await fetchGet(directKeyUrl);
+                if (keyResp.ok) {
+                    const body = await keyResp.json().catch(() => null);
+                    const data = body?.data ?? body;
+                    if (data && typeof data === 'object') {
+                        const freeDaily = data.free_model_daily_requests ?? null;
+                        const duration = Date.now() - startTime;
+                        if (freeDaily && freeDaily.remaining === 0) {
+                            const reset = new Date();
+                            reset.setUTCHours(24, 0, 0, 0); // next UTC midnight (daily reset)
+                            this.recordQuotaExhausted(providerId, reset.getTime(), 'quota-sync-free-daily', false);
+                        }
+                        slogInfo(`[PROVIDER_QUOTA] Quota synced for ${providerId} via /api/v1/key: isFreeTier=${data.is_free_tier}, freeDaily=${JSON.stringify(freeDaily)} (${duration}ms)`);
+                        return {
+                            success: true,
+                            quotaSynced: true,
+                            source: 'openrouter:/api/v1/key',
+                            isFreeTier: data.is_free_tier ?? null,
+                            freeDailyRequests: freeDaily,
+                            creditLimit: data.limit ?? null,
+                            creditRemaining: data.limit_remaining ?? null,
+                            usageDaily: data.usage_daily ?? null,
+                            configuredLimits,
+                            durationMs: duration
+                        };
+                    }
+                } else {
+                    slogWarn(`[PROVIDER_QUOTA] /api/v1/key returned HTTP ${keyResp.status}, falling back to /models`);
+                    try { await keyResp.body?.cancel(); } catch { /* ignore */ }
+                }
+            }
+
+            // (2) GET /models on the configured base (proxy token) + X-RateLimit-* if exposed
+            slogInfo(`[PROVIDER_QUOTA] Syncing quota for ${providerId} from ${modelsUrl}`);
+            const response = await fetchGet(modelsUrl);
+
+            if (!response.ok) {
+                slogWarn(`[PROVIDER_QUOTA] Quota sync request failed: status=${response.status} url=${modelsUrl}`);
+                try { await response.body?.cancel(); } catch { /* ignore */ }
+                return { success: false, error: `HTTP ${response.status}`, status: response.status, source: 'models', url: modelsUrl, configuredLimits, durationMs: Date.now() - startTime };
+            }
+
+            const remaining = response.headers.get('X-RateLimit-Remaining');
+            const reset = response.headers.get('X-RateLimit-Reset');
+            const limit = response.headers.get('X-RateLimit-Limit');
+            const retryAfter = response.headers.get('Retry-After');
+            // Body is a large model list (~600KB via proxy) and not needed: cancel to save bandwidth.
+            try { await response.body?.cancel(); } catch { /* ignore */ }
+
+            if (!remaining || !reset || !limit) {
+                const duration = Date.now() - startTime;
+                slogInfo(`[PROVIDER_QUOTA] Upstream reachable via /models but no X-RateLimit-* headers for ${providerId}; using configured limits (${duration}ms)`);
+                return {
+                    success: true,
+                    quotaSynced: false,
+                    reason: 'Upstream reachable but /models exposes no X-RateLimit-* headers; quota falls back to configured provider-limits',
+                    source: 'models',
+                    url: modelsUrl,
+                    retryAfter: retryAfter ?? null,
+                    configuredLimits,
+                    durationMs: duration
+                };
+            }
+
+            const remainingNum = parseInt(remaining, 10);
+            const resetNum = parseInt(reset, 10);
+            const limitNum = parseInt(limit, 10);
+
+            if (isNaN(remainingNum) || isNaN(resetNum) || isNaN(limitNum)) {
+                slogWarn(`[PROVIDER_QUOTA] Invalid rate limit header values for ${providerId}`);
+                return { success: false, error: 'Invalid rate limit header values', configuredLimits, durationMs: Date.now() - startTime };
+            }
+
+            // Convert reset time to milliseconds (Unix timestamp in seconds)
+            const resetMs = resetNum < 10000000000 ? resetNum * 1000 : resetNum;
+            const isPaid = limitNum > 1000 || remainingNum > 1000;
+
+            // Only mark exhausted when actually out of quota (a future reset alone is normal)
+            if (remainingNum === 0) {
+                this.recordQuotaExhausted(providerId, resetMs, 'quota-sync', isPaid);
+            }
+
+            const duration = Date.now() - startTime;
+            slogInfo(`[PROVIDER_QUOTA] Quota synced for ${providerId}: remaining=${remainingNum}, reset=${new Date(resetMs).toISOString()}, limit=${limitNum} (${duration}ms)`);
+
+            return {
+                success: true,
+                quotaSynced: true,
+                source: 'models',
+                remaining: remainingNum,
+                resetAt: resetMs,
+                limit: limitNum,
+                isPaid,
+                configuredLimits,
+                durationMs: duration
+            };
+
+        } catch (err) {
+            const duration = Date.now() - startTime;
+            slogError(`[PROVIDER_QUOTA] Quota sync failed for ${providerId}: ${err.message}`);
+            return { success: false, error: err.message, configuredLimits, durationMs: duration };
+        }
     }
 }
 

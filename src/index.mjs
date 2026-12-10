@@ -761,7 +761,52 @@ function sanitizeErrorBody(text, maxLength = 300) {
   s = s.replace(/bearer\s+[A-Za-z0-9_\-.+/=]+/gi, "Bearer REDACTED");
   return s.length > maxLength ? s.substring(0, maxLength) + "... (truncated)" : s;
 }
-// === SESSION AFFINITY ===
+
+/**
+ * Parse OpenRouter rate limit headers from an HTTP response.
+ * Extracts X-RateLimit-Remaining, X-RateLimit-Reset, X-RateLimit-Limit headers
+ * and returns an object with remaining calls, reset timestamp (ms), and limit.
+ * Returns null if any of the required headers are missing or invalid.
+ * 
+ * @param {Response} response - The fetch Response object
+ * @returns {object|null} - Parsed rate limit info or null
+ */
+function _parseRateLimitHeaders(response) {
+  try {
+    const remaining = response.headers.get('X-RateLimit-Remaining');
+    const reset = response.headers.get('X-RateLimit-Reset');
+    const limit = response.headers.get('X-RateLimit-Limit');
+    
+    if (remaining === null || reset === null || limit === null) {
+      return null;
+    }
+    
+    const remainingNum = parseInt(remaining, 10);
+    const resetNum = parseInt(reset, 10);
+    const limitNum = parseInt(limit, 10);
+    
+    // Validate parsed numbers
+    if (isNaN(remainingNum) || isNaN(resetNum) || isNaN(limitNum)) {
+      return null;
+    }
+    
+    // X-RateLimit-Reset is typically in seconds (Unix timestamp or relative)
+    // OpenRouter returns Unix timestamp in seconds, convert to milliseconds
+    const resetMs = resetNum < 10000000000 ? resetNum * 1000 : resetNum;
+    
+    return {
+      remaining: remainingNum,
+      resetAt: resetMs,
+      limit: limitNum
+    };
+  } catch (e) {
+    if (isDebugVerbose()) {
+      slogDebug(`[RATE-LIMIT] Error parsing headers: ${e.message}`);
+    }
+    return null;
+  }
+}
+
 // Mappa sessionKey → { model, ts }
 // Garantisce che la stessa conversazione usi sempre lo stesso modello
 // (evita che il bandit cambi modello a metà task, perdendo artifact/tool state)
@@ -1654,6 +1699,63 @@ app.get("/v1/quota", requireAuth, (req, res) => {
     res.json({ quota: quotaData });
   } catch (e) {
     slogError("[API] Errore /v1/quota:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/v1/provider/quota/:providerId", requireAuth, (req, res) => {
+  try {
+    const providerId = req.params.providerId;
+    const quotaData = bandit.quota.snapshotForProvider(providerId);
+    
+    if (!quotaData) {
+      return res.status(404).json({ error: `Provider '${providerId}' not found` });
+    }
+    
+    res.json({ quota: quotaData });
+  } catch (e) {
+    slogError("[API] Errore /v1/provider/quota:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// GET /v1/provider/quota/sync/:providerId - Sync quota from provider's API
+// This endpoint makes a lightweight request to fetch rate limit headers and updates the database
+app.get("/v1/provider/quota/sync/:providerId", requireAuth, async (req, res) => {
+  try {
+    const providerId = req.params.providerId;
+    
+    // Get provider configuration (base URL and API key from environment)
+    let baseUrl = null;
+    let apiKey = null;
+    
+    if (providerId === 'openrouter') {
+      // Sync via the configured OmniRoute proxy: GET {OMNIROUTE_BASE_URL}/models
+      // with the proxy token (OMNIROUTE_API_KEY). Do NOT rewrite localhost to
+      // https://openrouter.ai: that host serves /api/v1/* (not /v1/*, which 404s
+      // as HTML) and rejects the proxy token on /api/v1/key (401).
+      // syncProviderQuota() normalizes an openrouter.ai baseUrl to /api/v1 and
+      // only calls /api/v1/key directly when the key is a real sk-or-… key.
+      baseUrl = sanitizeBaseUrl(process.env.OMNIROUTE_BASE_URL, "http://127.0.0.1:20128/v1");
+      apiKey = process.env.OMNIROUTE_API_KEY || "";
+    } else {
+      return res.status(400).json({
+        error: `Provider '${providerId}' does not support quota sync via API headers`
+      });
+    }
+    
+    if (!baseUrl) {
+      return res.status(400).json({ error: `No base URL configured for provider '${providerId}'` });
+    }
+    
+    const result = await bandit.quota.syncProviderQuota(providerId, {
+      baseUrl,
+      apiKey
+    });
+    
+    res.json(result);
+  } catch (e) {
+    slogError("[API] Errore /v1/provider/quota/sync:", e.message);
     res.status(500).json({ error: e.message });
   }
 });
@@ -2990,7 +3092,7 @@ trackRequestUpdate(requestId, {
         slogInfo(`[ZOO] ${model} limite output ridotto a ${zooClamp.remaining} (max contesto ${zooClamp.effectiveMax}, stimati ${estimatedTokens})`);
       }
     }
-      // Sanitize messages, strip unsupported reasoning fields, and strip tools if model doesn't support them
+      // Sanitizza i messaggi, rimuovi campi reasoning non supportati, e rimuovi tools se il modello non li supporta
       const modelSupportsTools = bandit.db.prepare(`SELECT supports_tools FROM catalog WHERE id = ?`).get(model)?.supports_tools === 1;
       if (!modelSupportsTools && requestBody?.tools) {
         requestBody = { ...requestBody };
@@ -3052,6 +3154,21 @@ trackRequestUpdate(requestId, {
           slogError(`[DIAGNOSTIC] Upstream failure response: status=${r.status}, model=${model}, bodySnippet=${txt.substring(0, 200)}`);
         }
         slogError(`[UPSTREAM ${r.status}] ${model}: ${sanitizeErrorBody(txt.substring(0, 200))}`);
+        
+        // Record provider quota info from rate limit headers (for both success and error responses)
+        const provider = bandit._getProvider(model);
+        const isPaid = bandit.isModelPaid(model);
+        bandit.quota.recordCall(provider, isPaid);
+        
+        // Parse and record rate limit headers from OpenRouter (also for error responses like 429)
+        const rateLimitInfoError = _parseRateLimitHeaders(r);
+        if (rateLimitInfoError) {
+          slogDebug(`[RATE-LIMIT] Provider ${provider}: remaining=${rateLimitInfoError.remaining}, resetAt=${new Date(rateLimitInfoError.resetAt).toISOString()}, limit=${rateLimitInfoError.limit} (error response)`);
+          if (rateLimitInfoError.remaining === 0 || rateLimitInfoError.resetAt > Date.now()) {
+            bandit.quota.recordQuotaExhausted(provider, rateLimitInfoError.resetAt, 'rate-limit-header', isPaid);
+          }
+        }
+        
         const feedback = bandit.recordFeedback(model, false, 0, { message: txt, status: r.status }, { source: feedbackSource, estimatedTokens });
         slogInfo(`[BANDIT-CONSEQUENCE] recordFeedback | model=${model} success=false status=${r.status} source=${feedbackSource} category=${feedback.category || 'UNKNOWN'}`);
 
@@ -3217,6 +3334,20 @@ trackRequestUpdate(requestId, {
         res.setHeader("Content-Type", "text/event-stream");
         res.setHeader("Cache-Control", "no-cache");
         res.setHeader("Connection", "keep-alive");
+
+        // Record API call for rate limiting (streaming response - headers already sent)
+        const provider = bandit._getProvider(model);
+        const isPaid = bandit.isModelPaid(model);
+        bandit.quota.recordCall(provider, isPaid);
+        
+        // Parse and record rate limit headers from OpenRouter
+        const rateLimitInfoStream = _parseRateLimitHeaders(r);
+        if (rateLimitInfoStream) {
+          slogDebug(`[RATE-LIMIT] Provider ${provider}: remaining=${rateLimitInfoStream.remaining}, resetAt=${new Date(rateLimitInfoStream.resetAt).toISOString()}, limit=${rateLimitInfoStream.limit}`);
+          if (rateLimitInfoStream.remaining === 0 || rateLimitInfoStream.resetAt > Date.now()) {
+            bandit.quota.recordQuotaExhausted(provider, rateLimitInfoStream.resetAt, 'rate-limit-header', isPaid);
+          }
+        }
 
         // Helper to safely write to response and detect client disconnect
         const safeWrite = (data) => {
@@ -3460,6 +3591,21 @@ trackRequestUpdate(requestId, {
         bandit.recordFeedback(model, true, rewardScore, null, { source: feedbackSource });
         logSuccess(model, dur, { stream: false, toolNames: respToolNames, hasWritten, rewardScore, baseReward });
         trackRequestUpdate(requestId, { status: "success", lastDurationSec: dur });
+        
+        // Record API call for rate limiting (non-streaming response)
+        const provider = bandit._getProvider(model);
+        const isPaid = bandit.isModelPaid(model);
+        bandit.quota.recordCall(provider, isPaid);
+        
+        // Parse and record rate limit headers from OpenRouter
+        const rateLimitInfo = _parseRateLimitHeaders(r);
+        if (rateLimitInfo) {
+          slogDebug(`[RATE-LIMIT] Provider ${provider}: remaining=${rateLimitInfo.remaining}, resetAt=${new Date(rateLimitInfo.resetAt).toISOString()}, limit=${rateLimitInfo.limit}`);
+          if (rateLimitInfo.remaining === 0 || rateLimitInfo.resetAt > Date.now()) {
+            bandit.quota.recordQuotaExhausted(provider, rateLimitInfo.resetAt, 'rate-limit-header', isPaid);
+          }
+        }
+        
         cleanup();
         return res.json(data);
       }
