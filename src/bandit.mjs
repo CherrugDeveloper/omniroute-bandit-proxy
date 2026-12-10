@@ -2939,11 +2939,12 @@ export class DiscountedUCB1Bandit {
   async resetUnifiedHistory() {
     // Clear in-memory recent requests buffer (handled by caller via recentRequests.clear())
     // Clear punishment events and old request logs to reset unified history view
-    this.db.prepare("DELETE FROM punishment_events").run();
+    // Preserve recent punishment events (last 24 hours)
+    this.db.prepare("DELETE FROM punishment_events WHERE created_at < ?").run(Date.now() / 1000 - 24 * 3600);
     this.db.prepare("DELETE FROM request_logs WHERE ended_at IS NOT NULL AND ended_at < ?").run(Date.now() - 24 * 3600000);
     
-    // Reset provider history to clear all attention flags, cooldowns, bans
-    this.resetProviderHistoryAll();
+    // Clear attention flags, but keep cooldowns/bans to avoid unnecessary reset cascade
+    this.clearAllProviderAttention();
     
     // Sync catalog from OmniRoute to ensure models are correctly recognized
     await this.fetchAndSyncModels();

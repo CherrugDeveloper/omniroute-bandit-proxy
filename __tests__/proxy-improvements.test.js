@@ -17,7 +17,7 @@ test('Proxy Improvements & Error Classification', async (t) => {
     const errorMsg = 'Cloudflare Playground needs Playwright and its Chromium browser';
     const classification = bandit._classifyError({ status: 502, message: errorMsg }, 'cfp');
     assert.strictEqual(classification.action, 'cooldown-model');
-    assert.strictEqual(classification.reason, 'provider-misconfigured');
+    assert.strictEqual(classification.reason, 'upstream-error');
     // Uses config pattern duration: 300000 (5 min)
     assert.strictEqual(classification.cooldownMs, 300000);
   });
