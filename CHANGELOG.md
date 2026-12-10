@@ -5,6 +5,14 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.57] - 2026-12-10
+
+### Added
+- **src/bandit.mjs**: Added `getEffectiveMaxInput()` (minimum positive value between the catalog `max_input_tokens` and the learned `dynamic_max_tokens`) and `clampOutputTokensToContext()` (clamps an explicitly requested `max_tokens`/`max_completion_tokens` to the space remaining in the model's context window after the estimated input, without ever copying the input limit into the output field or mutating the original body)
+- **src/index.mjs**: In Zoo Mode (non-training) chat completions, the selected model's remaining context space is now computed after per-model auto-compression; output limits above that space are reduced, and models with no remaining space are skipped (session pin removed) instead of being sent an impossible request
+- **API**: `GET /v1/models` responses now include per-model `max_input_tokens` and `context_length`, so clients such as Zoo Code can size their context window dynamically from the selected model's catalog limit
+- **Tests**: Added `__tests__/context-window-clamp.test.js` covering the effective-limit calculation, output clamping, non-mutation of the original body, and the new `getModels()` fields
+
 ## [0.53.56] - 2026-12-10
 
 ### Fixed

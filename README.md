@@ -399,9 +399,9 @@ The proxy sits between the client and multiple LLM providers. It manages a local
 
 ## 📊 API Endpoints
 
-- `POST /v1/chat/completions`: The main proxy endpoint.
+- `POST /v1/chat/completions`: The main proxy endpoint. In Zoo Mode (non-training) requests, an explicitly requested output limit is clamped to the space remaining in the selected model's context window (catalog input limit, possibly lowered by the learned dynamic limit, minus estimated input tokens); models with no remaining space are skipped.
 - `GET /v1/stats`: Returns aggregated bandit metrics.
-- `GET /v1/models`: Returns current model rankings and status.
+- `GET /v1/models`: Returns current model rankings and status, including each model's `max_input_tokens`/`context_length` so clients such as Zoo Code can size their context window dynamically.
 - `GET /v1/logs`: Retrieves proxy activity logs.
 
 ## 🧪 Testing
