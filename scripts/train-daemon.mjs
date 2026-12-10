@@ -19,6 +19,7 @@
 //   PROMPT             Prompt di test (default: "Rispondi solo con: ok")
 //   TRAIN_MAX_TIMEOUT_SKIP  Max timeout consecutivi per skip provider (default: 3)
 //   TRAIN_MAX_FAIL_SKIP     Max fail consecutivi per skip provider (default: 5)
+//   TRAIN_EXCLUDE_PROVIDERS Comma-separated list of providers to exclude from training (e.g., "no-think,opencode-zen,nvidia")
 // ============================================================
 
 import Database from "better-sqlite3";

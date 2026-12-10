@@ -4910,6 +4910,10 @@
                 // Apply source filters (from color-coded buttons)
                 const entrySource = entry.source || 'system';
                 const entryType = entry.type;
+                // Diagnostic logging for source filtering mismatches
+                if (window.__debugFilterLogs) {
+                    console.debug('[DEBUG live-logs filter] evaluating entry:', { msg: msg.slice(0, 40), entrySource, entryType, activeFilters: Array.from(logSourceFilters) });
+                }
                 // Map entry source/type to filter keys
                 let matchesSourceFilter = false;
                 if (logSourceFilters.has('all')) {

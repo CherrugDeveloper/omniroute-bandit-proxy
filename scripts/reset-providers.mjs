@@ -2,17 +2,20 @@ import Database from "better-sqlite3";
 
 const db = new Database("bandit.db");
 
-const providersToReset = ['openrouter', 'xao', 'xai-oauth'];
+// Provider to reset - includes all providers with auth-expired, attention flags, or cooldown
+// NOTE: no-think e opencode-zen potrebbero richiedere aggiornamento credenziali se tornano in stato auth-expired
+const providersToReset = ['nvidia', 'mmcode', 'no-think', 'opencode-zen', 'unc', 'uncloseai', 'openrouter', 'xao', 'xai-oauth', 'groq', 'gemini', 'cfp', 'cxa', 'dva'];
 
-console.log("Resetting provider attention flags...");
+console.log("Resetting provider attention flags and cooldowns...");
 
 const stmt = db.prepare(`
-  UPDATE provider_history 
-  SET needs_attention = 0, 
+  UPDATE provider_history
+  SET needs_attention = 0,
       attention_reason = '',
       attention_message = '',
       quota_resets_at = 0,
-      quota_reason = ''
+      quota_reason = '',
+      cooldown_until = 0
   WHERE provider = ?
 `);
 
@@ -22,11 +25,16 @@ for (const provider of providersToReset) {
 }
 
 console.log("\nVerification:");
-const checkStmt = db.prepare("SELECT provider, needs_attention, attention_reason, quota_resets_at FROM provider_history WHERE provider IN (?, ?, ?)");
-const results = checkStmt.all(...providersToReset);
+const checkStmt = db.prepare("SELECT provider, needs_attention, attention_reason, quota_resets_at, cooldown_until FROM provider_history WHERE provider IN (?)");
 
-results.forEach(r => {
-  console.log(`${r.provider}: needs_attention=${r.needs_attention}, attention_reason='${r.attention_reason}', quota_resets_at=${r.quota_resets_at}`);
+providersToReset.forEach(provider => {
+  const result = checkStmt.get(provider);
+  if (result) {
+    console.log(`${result.provider}: needs_attention=${result.needs_attention}, attention_reason='${result.attention_reason}', cooldown_until=${result.cooldown_until}`);
+  } else {
+    console.log(`${provider}: NOT FOUND in provider_history`);
+  }
 });
 
-console.log("\nDone!");
+console.log("\nReset complete!");
+db.close();

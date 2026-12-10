@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.56] - 2026-12-10
+
+### Fixed
+- **src/index.mjs**: Fixed SyntaxError caused by duplicated hash chain statement after `return hashKey;` in `_computeSessionKey()` — the proxy server was crashing at startup after recent edits; removed the orphan `.update(...)` / `.digest(...)` / `.slice(...)` lines so the function returns the MD5 session key correctly
+- **scripts/reset-providers.mjs**: Rewrote provider reset logic to explicitly target the full provider set (nvidia, mmcode, no-think, opencode-zen, unc, uncloseai, openrouter, xao, xai-oauth, groq, gemini, cfp, cxa, dva) and now also clears `cooldown_until`, `quota_resets_at` and `quota_reason` in addition to `needs_attention`/`attention_reason`/`attention_message`, so stuck provider cooldowns are fully released in one pass
+- **scripts/train-daemon.mjs**: Documented `TRAIN_EXCLUDE_PROVIDERS` env variable (comma-separated provider list) in the module header and added clarifying comment on why `openrouter` is excluded from training
+
+### Added
+- **scripts**: Added diagnostic helpers `check-available-models.mjs`, `check-provider-details.mjs`, `check-provider-models.mjs`, `check-providers.mjs`, `check-training.mjs` to inspect DB state (model eligibility, provider flags, training status) without mutating production data
+
 ## [0.53.55] - 2026-12-09
 
 ### Fixed

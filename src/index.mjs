@@ -794,10 +794,16 @@ function computeSessionKey(messages) {
 
   if (!stableSys && !stableUser) return null;
 
-  return createHash("md5")
+  const hashKey = createHash("md5")
     .update(stableSys + "|" + stableUser)
     .digest("hex")
     .slice(0, 16);
+
+  if (isDebugVerbose()) {
+    slogDebug(`[SESSION-HASH] computed key=${hashKey} for prefix sysLen=${stableSys.length} userLen=${stableUser.length}`);
+  }
+
+  return hashKey;
 }
 
 let requestCounter = 0;

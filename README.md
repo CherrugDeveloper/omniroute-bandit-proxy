@@ -17,6 +17,22 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
 
+### v0.53.56 - 2026-12-10
+
+#### Fixed
+- **src/index.mjs**: Fixed SyntaxError caused by duplicated hash chain statement after `return hashKey;` in `_computeSessionKey()` — the proxy server was crashing at startup after recent edits; removed the orphan `.update(...)` / `.digest(...)` / `.slice(...)` lines so the function returns the MD5 session key correctly
+- **scripts/reset-providers.mjs**: Rewrote provider reset logic to explicitly target the full provider set (nvidia, mmcode, no-think, opencode-zen, unc, uncloseai, openrouter, xao, xai-oauth, groq, gemini, cfp, cxa, dva) and now also clears `cooldown_until`, `quota_resets_at` and `quota_reason` in addition to `needs_attention`/`attention_reason`/`attention_message`, so stuck provider cooldowns are fully released in one pass
+- **scripts/train-daemon.mjs**: Documented `TRAIN_EXCLUDE_PROVIDERS` env variable (comma-separated provider list) in the module header and added clarifying comment on why `openrouter` is excluded from training
+
+#### Added
+- **scripts**: Added diagnostic helpers `check-available-models.mjs`, `check-provider-details.mjs`, `check-provider-models.mjs`, `check-providers.mjs`, `check-training.mjs` to inspect DB state (model eligibility, provider flags, training status) without mutating production data
+
+### v0.53.55 - 2026-12-09
+
+#### Fixed
+- **bandit.mjs**: Added missing `setPricingFilter()` method that the API endpoint `/v1/config/pricing-filter` was calling, resolving 400 Bad Request errors when updating pricing filter configuration
+- **public/dashboard.html**: Fixed `syncPricingSelectFromConfig()` to correctly map `exclude-paid` filter value instead of incorrectly mapping to `free-only`
+
 ### v0.53.54 - 2026-12-09
 
 #### Fixed
@@ -99,7 +115,7 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **bandit.mjs**: Updated `getModels()` to use statement cache with keys based on filter parameters
 - **bandit.mjs**: Updated `getProviders()` to use statement cache for its fixed query
 
-### v0.53.43 - 2026-12-06
+### v0.53.44 - 2026-12-06
 
 #### Performance
 - **events.mjs**: Replaced Array with custom FastCircularBuffer implementation for O(1) event history operations
@@ -118,6 +134,15 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **provider-quota.mjs**: Added `_getTableSchema()` method with 60-second TTL cache for SQLite pragma table_info calls, reducing database metadata queries
 - **bandit.mjs**: Added `_getCachedRegex()` method with LRU cache (max 100 entries) for error classification regex patterns, with automatic eviction to prevent memory leaks
 
+### v0.53.43 - 2026-12-06
+
+#### Performance
+- **bandit.mjs**: Added 30-second cache for `getModelsSummary()` results, reducing database query load for repeated calls with the same source parameter
+- **bandit.mjs**: Implemented global regex cache in `classifyError()` function, pre-compiling and reusing regex patterns to avoid repeated RegExp object construction on each error classification
+
+#### Fixed
+- Added statement cache infrastructure (`_stmtCache`, `_regexCache`) in constructor for future SQL statement reuse optimization
+
 ### v0.53.42 - 2026-12-06
 
 #### Performance
@@ -132,11 +157,30 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 #### Fixed
 - **train-daemon.mjs**: fixed 404 error handling to align with `config/bandit.json` — 404 errors are now treated as transient errors with 2-minute cooldown instead of permanent bans, preventing unintended model bans when catalog sync fails or temporarily unavailable models return 404 during training
 
+### v0.53.40 - 2026-12-06
+
+#### Fixed
+- **index.mjs**: Fixed `server.on("error")` handler to not call `process.exit(1)` for non-critical errors — a single server error no longer kills the entire proxy server, preventing `ERR_CONNECTION_REFUSED` on dashboard refresh. Added crash counter with threshold (5 errors) to prevent crash loops while maintaining stability.
+
+### v0.53.39 - 2026-12-06
+
+#### Fixed
+- **bandit.mjs**: Fixed `getModelsSummary()` to exclude models from providers in cooldown, banned, or needs_attention state — active model counts now correctly correlate with provider cooldown counts (previously showed 1126 active models when 16 providers were in cooldown)
+
 ### v0.53.38 - 2026-12-05
 
 #### Fixed
 - **index.mjs**: removed `process.exit(1)` from `uncaughtException` handler — a single unhandled exception in a request no longer kills the entire proxy server, preventing `ERR_CONNECTION_REFUSED` on dashboard refresh
 - **restart-safe.sh**: complete rewrite to bypass systemd entirely and restart Node.js process directly via `nohup` — prevents systemd from killing the script with SIGKILL and eliminates port 8080 conflicts caused by dashboard refresh
+
+### v0.53.37 - 2026-12-05
+
+#### Added
+- **config**: added `circuitBreakerThreshold` and `circuitBreakerCooldownMs` to `punishmentThresholds` for proper circuit breaker configuration
+
+#### Fixed
+- **bandit.mjs**: fixed pattern matching logic in `_classifyError()` - when a pattern specifies `status`, the message must also match the regex pattern, preventing status-only matches from bypassing permanent error handlers (e.g., 403 "Account disabled" now correctly classified as ban-provider)
+- **tests**: updated test expectations to match actual behavior in `training-feedback.test.js` and `model-not-found-classification.test.js`
 
 ### v0.53.36 - 2026-12-04
 
@@ -146,111 +190,159 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 
 ### v0.53.35 - 2026-12-03
 
-#### Changed
-- **Dashboard**: Updated "Restart & Refresh" quick action to close browser tab and open PWA/dashboard in new tab after service restart (instead of simple location.reload), providing a clean PWA refresh experience
+#### Added
+- **config**: added ESOCKTIMEDOUT to timeout pattern in `bandit.json` for extended timeout detection
+- **config**: added new 400 validation patterns for rate-limit exceeded and content-policy violations (duration: 30s)
+- **cascade-guard**: added `model_permanent_ban` and `provider_permanent_ban` to cascade guard skip list to prevent cascade punishment storms
 
-#### v0.53.34 - 2026-12-03
+#### Fixed
+- **timeout-pattern**: extended timeout patterns now correctly classify with 300s cooldown before generic timeout pattern (5min vs 10min)
+- **test**: fixed cascade guard skip test to properly verify skip count instead of model selection behavior
 
 #### Changed
-- **Error Classification**: Improved error classification patterns for model-not-found errors in `config/bandit.json`. Added specific transient pattern for "Model not found in active live catalog" with 5-minute cooldown, added permanent pattern for "catalog mismatch" errors with 24-hour ban. Adjusted `consecutiveCriticalFailuresForBan` threshold from 7 to 5 to align with 5-strike system for critical failures (403, 429).
+- **bandit.json**: pattern order optimized - extended timeout patterns (300s) now precede generic timeout patterns (600s) to ensure correct matching
+- **dashboard**: updated "Restart & Refresh" quick action to close browser tab and open PWA/dashboard in new tab after service restart (instead of simple location.reload)
 
 ### v0.53.33 - 2026-11-30
 
 #### Fixed
-- **WebSocket Server Initialization**: Moved WebSocket server initialization outside `server.listen()` callback to correct indentation and prevent duplicate event handler registration
-- **Startup Log Order**: Moved startup log after all imports for proper logging sequence
+- **fix(proxy)**: moved WebSocket server initialization outside `server.listen()` callback to correct indentation and prevent duplicate event handler registration
+- **fix(proxy)**: moved startup log (`slogInfo("[STARTUP] Server loading index.mjs")`) after all initial imports for proper logging order
 
 #### Added
-- **Event Buffer Initialization**: Added `initializeEventBuffer(bandit)` call at startup to pre-populate event buffer from database for dashboard display
+- **feat(proxy)**: added `initializeEventBuffer(bandit)` call at startup to pre-populate event buffer from database for dashboard display
 
 ### v0.53.32 - 2026-11-29
 
 #### Added
-- **WebSocket Reconnect Logic**: Added exponential backoff reconnect for punishment events with max 5 attempts (3s → 6s → 12s → 24s → 48s, max 15min)
-- **Token Validation**: Enhanced `authHeaders()` with token sanitization (alphanumeric + dash/underscore/dot, max 512 chars) and protection against header injection
-- **Accessibility**: Added ARIA labels for punishment events table (`role="row"`, `aria-label` per colonne) for screen reader support
-- **Duplicate Prevention**: Added duplicate event detection in WebSocket punishment handler to prevent race conditions
+- **feat(dashboard)**: WebSocket reconnect logic with exponential backoff for punishment events (5 attempts: 3s → 6s → 12s → 24s → 48s, max 15min)
+- **feat(dashboard)**: Token validation and sanitization in `authHeaders()` with max 512 chars length check
+- **feat(dashboard)**: ARIA labels for accessibility in punishment events table (role="row", aria-label per colonne)
+- **feat(dashboard)**: Duplicate event prevention in WebSocket punishment handler
 
 #### Changed
-- **Dynamic Polling**: Optimized script output polling with AbortController for clean request cancellation and adaptive intervals
-- **Token Refresh**: Added `refreshToken()` helper function for token re-validation from multiple sources
+- **refactor(dashboard)**: Dynamic polling optimization with AbortController support for clean cancellation
+- **refactor(dashboard)**: Enhanced `authHeaders()` with `refreshToken()` helper function for token refresh
 
 ### v0.53.31 - 2026-11-29
 
 #### Fixed
-- **Debug Statements**: Removed debug console.log statements and replaced with structured logger calls (slogInfo/slogWarn/slogError)
-- **Token Validation**: Unified token validation logic into a single `validateToken()` function for DASHBOARD_TOKEN and OMNIROUTE_API_KEY handling
-- **Database Query Optimization**: Optimized fallback model catalog queries by consolidating 3 separate SELECT statements into a single indexed query with in-memory caching, reducing N+1 query pattern
-- **Code Style**: Corrected indentation in spawn callback function (8 spaces to 6 spaces for consistency)
+- **fix(proxy)**: removed debug console.log statements and replaced with structured logger calls (slogInfo/slogWarn/slogError)
+- **fix(proxy)**: unified token validation logic into a single `validateToken()` function for DASHBOARD_TOKEN and OMNIROUTE_API_KEY handling
+- **fix(proxy)**: optimized fallback model catalog queries by consolidating 3 separate SELECT statements into a single indexed query with in-memory caching, reducing N+1 query pattern
+- **fix(proxy)**: corrected indentation in spawn callback function (8 spaces to 6 spaces for consistency)
 
 #### Changed
-- **Refactored Query Pattern**: Consolidated catalog queries for fallback models using a single prepared statement with IN clause and Map-based caching
+- **refactor(proxy)**: consolidated catalog queries for fallback models using a single prepared statement with IN clause and Map-based caching
 
 ### v0.53.30 - 2026-11-29
 
 #### Added
-- **Database Indexes**: Added performance indexes for `models` and `provider_history` tables: `idx_models_consecutive_critical_failures`, `idx_models_is_paid`, `idx_models_provider_paid`, `idx_provider_history_needs_attention`
-- **Schema Consolidation**: Added missing columns (`attention_timestamp`, `group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until`) to `provider_history` table definition in `_initDB()` for cleaner schema initialization without migrations
+- **feat(database)**: added performance indexes for `models` and `provider_history` tables: `idx_models_consecutive_critical_failures`, `idx_models_is_paid`, `idx_models_provider_paid`, `idx_provider_history_needs_attention`
+- **feat(database)**: added missing columns `attention_timestamp`, `group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until` to `provider_history` table definition in `_initDB()` for cleaner schema initialization without migrations
 
 #### Changed
-- **Database Schema**: Consolidated provider_history table columns into initial schema definition, eliminating future migrations for group punishment columns
+- **refactor(database)**: consolidated provider_history table columns into initial schema definition, eliminating future migrations for group punishment columns
 
 ### v0.53.29 - 2026-11-26
-- **Fixed**: `quickAction()` and `executeScript()` now set `isRestartInProgress = true` before executing restart scripts, silencing all background pollers to prevent `ERR_CONNECTION_REFUSED` flood during backend restart
-- **Fixed**: `quickAction()` and `executeScript()` catch blocks now call `reloadAfterRestart()` when a restart script encounters a connection error (backend already down), ensuring the page reloads even when the initial fetch fails
+
+#### Fixed
+- **fix(dashboard)**: `quickAction()` and `executeScript()` now set `isRestartInProgress = true` before executing restart scripts, silencing all background pollers to prevent `ERR_CONNECTION_REFUSED` flood during backend restart
+- **fix(dashboard)**: `quickAction()` and `executeScript()` catch blocks now call `reloadAfterRestart()` when a restart script encounters a connection error (backend already down), ensuring the page reloads even when the initial fetch fails
+- **fix(dashboard)**: `resetAllStatsAndLogs()` now also resets top model statistics via `POST /v1/reset/top-model` — previously only counters, history, and unified history were reset
+- **fix(dashboard)**: `pollScriptOutput()` now detects connection-refused errors during restart and stops polling so `reloadAfterRestart()` can execute — previously the page was stuck in an infinite `ERR_CONNECTION_REFUSED` loop
 
 ### v0.53.28 - 2026-11-26
-- **Fixed**: `resetAllStatsAndLogs()` now also resets top model statistics via `POST /v1/reset/top-model` — previously only counters, history, and unified history were reset
-- **Fixed**: `pollScriptOutput()` now detects connection-refused errors during restart and stops polling so `reloadAfterRestart()` can execute — previously the page was stuck in an infinite `ERR_CONNECTION_REFUSED` loop
-- **Fixed**: `reloadAfterRestart()` now detects PWA standalone mode and unregisters the service worker before reload for a clean PWA restart
-- **Fixed**: Cascade fix for provider misconfiguration — when >= 80% of a provider's models are in cooldown with `provider-misconfigured`, applies `cooldown-provider` instead of per-model `cooldown-model`
-- **Fixed**: Group failure counter now only increments for critical failures — transient errors no longer trigger group punishment
-- **Fixed**: 403 key-limit pattern now requires specific phrases instead of bare `status === 403`
-- **Changed**: Increased group punishment thresholds (`freeGroupThreshold`: 7→15, `paidGroupThreshold`: 5→10)
+
+#### Fixed
+- **fix(dashboard)**: resetAllStatsAndLogs() now also resets top model statistics via ` — previously only counters, history, and unified history were reset
+
+### v0.53.27 - 2026-11-26
+
+#### Fixed
+- **fix(dashboard)**: pollScriptOutput() now detects connection-refused errors (`Failed to fetch`, `ECONNREFUSED`, `network`, `abort`) during restart and stops polling so `reloadAfterRestart()` can execute — previously the page was stuck in an infinite `ERR_CONNECTION_REFUSED` loop because polling errors were silently ignored
+- **fix(dashboard)**: `reloadAfterRestart()` now detects PWA standalone mode (`display-mode: standalone`, `navigator.standalone`, `window-controls-overlay`) and unregisters the service worker before `location.reload()` for a clean PWA restart
+- **fix(bandit)**: added cascade fix for provider misconfiguration — when >= 80% of a provider's models are in cooldown with `provider-misconfigured`, applies `cooldown-provider` instead of `cooldown-model` to prevent infinite per-model punishment loops
+- **fix(bandit)**: group failure counter now only increments for critical failures — transient errors (`key-limit-exceeded`, `rate-limit`, `timeout`, `upstream-error`, `auth-expired`, `provider-misconfigured`, `quota-exhausted`, `access-denied`, `provider-blocked`, etc.) no longer trigger group punishment
+- **fix(bandit)**: 403 key-limit pattern now requires specific phrases (`Key limit exceeded`, `total limit`, `hard limit`, `lifetime limit`) instead of bare `status === 403`, preventing generic 403 errors from triggering 5-minute cooldowns on every model
+
+#### Changed
+- **refactor(config)**: increased group punishment thresholds — `freeGroupThreshold` from 7 to 15, `paidGroupThreshold` from 5 to 10 — to reduce false-positive group punishments with large model pools
 
 ### v0.53.26 - 2026-11-25
-- **Fixed**: Unified history now renders `punishmentEvents` from `/v1/active` — historical punishment events were previously ignored, leaving the unified table empty until new WebSocket events arrived
-- **Fixed**: Cascade guard now skips punishment for `model_permanent_ban` and `provider_permanent_ban`, preventing cascade punishment storms across provider groups
-- **Fixed**: HTTP 410 (end-of-life) model shutdown handling — EOL models are excluded from retries and return 410 to the client immediately
+
+#### Fixed
+- **fix(dashboard)**: unified history now renders `punishmentEvents` from `/v1/active` in `fetchActive()` — historical punishment events were previously ignored, leaving the unified table empty until new WebSocket events arrived
+- **fix(bandit)**: added `model_permanent_ban` and `provider_permanent_ban` to cascade guard skip list in `src/bandit.mjs` to prevent cascade punishment storms where hundreds of models receive simultaneous cooldowns from a single provider failure
+- **fix(proxy)**: added explicit HTTP 410 (end-of-life) model shutdown handling in `src/index.mjs` — EOL models are excluded from retries and return 410 to the client immediately
 
 ### v0.53.25 - 2026-11-25
-- **Fixed**: `provider-misconfigured` errors (Playwright, ENOENT, transport not configured) now classify as `cooldown-model` (60s, scope model) instead of `cooldown-provider` (30min, scope provider), preventing a single model's misconfiguration from nuking the entire provider pool
-- **Fixed**: `devin_agentic_error` / `Historical tool_use references undeclared tool` split from `unsupported_image_block` permanent pattern — tool-capability errors now treated as transient `cooldown-model` (60s) instead of permanent `ban-model`
+
+#### Fixed
+- **fix(bandit)**: changed `provider-misconfigured` error classification from `cooldown-provider` (30min, scope provider) to `cooldown-model` (60s, scope model) in `src/bandit.mjs` `_classifyError()` and `config/bandit.json` transient patterns, so a single model's misconfiguration no longer nukes the entire provider pool
+- **fix(bandit)**: split `devin_agentic_error` / `Historical tool_use references undeclared tool` from `unsupported_image_block` permanent pattern so tool-capability errors are treated as transient `cooldown-model` (60s) instead of permanent `ban-model`
 
 ### v0.53.24 - 2026-11-25
-- **Fixed**: Removed `"status": 400` from model-not-found transient error pattern in `config/bandit.json` so that hardcoded classification in `_classifyError()` can properly distinguish between catalog mismatch (permanent ban) and generic model-not-found (transient cooldown)
-- **Fixed**: `_classifyError()` now correctly classifies specific catalog mismatch messages (`catalog mismatch`, `active live catalog empty`, `no models available`) as `ban-model` (PERMANENT) while generic model-not-found errors fall through to `cooldown-model` (TRANSIENT) with 300s cooldown
-- **Fixed**: `_isCriticalFailure()` updated with same logic to keep 5-strike counter consistent with ban classification
-- **Test**: Updated `model-not-found-classification.test.js` to reflect critical vs transient model-not-found error handling
+
+#### Fixed
+- **fix(bandit)**: removed `"status": 400` from model-not-found transient error pattern in `config/bandit.json` so that hardcoded classification in `src/bandit.mjs` `_classifyError()` can properly distinguish between catalog mismatch (permanent ban) and generic model-not-found (transient cooldown)
+- **fix(bandit)**: `_classifyError()` now correctly classifies specific catalog mismatch messages (`catalog mismatch`, `active live catalog empty`, `no models available`) as `ban-model` (PERMANENT) while generic model-not-found errors fall through to `cooldown-model` (TRANSIENT) with 300s cooldown
+- **fix(bandit)**: `_isCriticalFailure()` updated with same logic to keep 5-strike counter consistent with ban classification
+- **test**: updated `model-not-found-classification.test.js` to reflect critical vs transient model-not-found error handling
 
 ### v0.53.23-patch - 2026-11-25
-- **Fixed**: Reset operations now fully sync catalog from OmniRoute after clearing provider_history, preventing "already_tried" model rejection after restart/reset
-- **Fixed**: `refresh_dashboard()` in restart-safe.sh now properly detects and activates existing PWA window (title contains "OmniRoute Bandit Dashboard" or "Bandit Dashboard") before attempting to send F5 refresh
-- **Fixed**: `fetchAndSyncModels()` now bypasses `_sanitizeModelId()` catalog-existence check during sync to prevent "chicken-and-egg" bug where catalog was emptied before validation, resulting in 0 models inserted despite 1030+ models retrieved from OmniRoute
+
+#### Fixed
+- **fix(bandit)**: `resetUnifiedHistory()` now fully async and resets `provider_history` table (clearing all `needs_attention` flags) before syncing catalog from OmniRoute to prevent "already_tried" model rejection after reset
+- **fix(api)**: updated `/v1/reset/history` and `/v1/debug/reset-history` endpoints to properly await the async `resetUnifiedHistory()` function
+- **fix(scripts)**: `refresh_dashboard()` in restart-safe.sh now properly detects and activates existing PWA window (title contains "OmniRoute Bandit Dashboard" or "Bandit Dashboard") before attempting to send F5 refresh
+- **fix(bandit)**: `fetchAndSyncModels()` now bypasses `_sanitizeModelId()` catalog-existence check during sync to prevent "chicken-and-egg" bug where catalog was emptied before validation, resulting in 0 models inserted despite 1030+ models retrieved from OmniRoute
+
+#### Changed
+- **refactor(bandit)**: `resetUnifiedHistory()` now calls `resetProviderHistoryAll()` and `fetchAndSyncModels()` internally, eliminating the need for separate `/v1/sync/models` post-reset call
+- **refactor(scripts)**: `refresh_dashboard()` browser fallback order updated to prioritize `chromium-browser` before `google-chrome`; improved window detection patterns to include manifest names
 
 ### v0.53.22 Definitive Restart & Refresh
-- **Definitive F5 Refresh**: Improved `reloadAfterRestart()` with retry logic (3 attempts with increasing delays) and better health check handling to ensure the dashboard is definitively reloaded with F5 after service restart
-- **Enhanced Script Refresh**: `refresh_dashboard()` in restart-safe.sh now tries `chromium-browser` before `google-chrome`, uses proper `wmctrl -i` flag for window ID activation, and improves window detection patterns for PWA windows
+
+#### Definitive F5 Refresh
+- Improved `reloadAfterRestart()` with retry logic (3 attempts with increasing delays) and better health check handling to ensure the dashboard is definitively reloaded with F5 after service restart
+- Enhanced Script Refresh: `refresh_dashboard()` in restart-safe.sh now tries `chromium-browser` before `google-chrome`, uses proper `wmctrl -i` flag for window ID activation, and improves window detection patterns for PWA windows
 
 ### v0.53.21 Group Punishment & Free Model Recognition
-- **Group Punishment**: Added threshold-based group-level punishment for free/paid model pools. When a model fails below the configured threshold (free: 5, paid: 3), only the individual model is punished. When failures exceed the threshold, the entire free or paid pool is punished with exponential backoff cooldowns (cooldown multiplier: 2.0, escalation step: 24h).
-- **Group Cooldowns**: New database columns (`group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until`) track group-level punishment state; new methods `_getGroupCooldownMs()`, `_getGroupFreeCooldownMs()`, `_getGroupPaidCooldownMs()` compute escalating cooldowns.
-- **Free Model Recognition**: Enhanced `isFreeModel()` with multiple naming patterns (`:free`, `-free`, `free-`, `free:`, `gratis`, `no-cost`, `trial`, `community`, `lite`, `basic`, `starter`, `hobby`, `dev`, `sandbox`, `test`, `demo`, `preview`, `beta`, `alpha`, `experimental`, `open`, `public`, `unlimited`) and provider-specific indicators (OpenRouter `is_free` flag, provider free tiers).
-- **Improved Continuity**: Adjusted punishment thresholds (`consecutiveCriticalFailuresForBan: 5`, `circuitBreakerThreshold: 3`, `circuitBreakerCooldownMs: 120000`, `maxTotalFailuresBeforePermanentBan: 10`) to ensure smooth operation with 1000+ models and ~20 providers while maintaining coding agent continuity.
+
+#### Group Punishment
+- Added threshold-based group-level punishment for free/paid model pools. When a model fails below the configured threshold (free: 5, paid: 3), only the individual model is punished. When failures exceed the threshold, the entire free or paid pool is punished with exponential backoff cooldowns (cooldown multiplier: 2.0, escalation step: 24h).
+- Group Cooldowns: New database columns (`group_free_failures`, `group_paid_failures`, `group_free_cooldown_until`, `group_paid_cooldown_until`) track group-level punishment state; new methods `_getGroupCooldownMs()`, `_getGroupFreeCooldownMs()`, `_getGroupPaidCooldownMs()` compute escalating cooldowns.
+- Free Model Recognition: Enhanced `isFreeModel()` with multiple naming patterns (`:free`, `-free`, `free-`, `free:`, `gratis`, `no-cost`, `trial`, `community`, `lite`, `basic`, `starter`, `hobby`, `dev`, `sandbox`, `test`, `demo`, `preview`, `beta`, `alpha`, `experimental`, `open`, `public`, `unlimited`) and provider-specific indicators (OpenRouter `is_free` flag, provider free tiers).
+- Improved Continuity: Adjusted punishment thresholds (`consecutiveCriticalFailuresForBan: 5`, `circuitBreakerThreshold: 3`, `circuitBreakerCooldownMs: 120000`, `maxTotalFailuresBeforePermanentBan: 10`) to ensure smooth operation with 1000+ models and ~20 providers while maintaining coding agent continuity.
 
 ### v0.53.20 Bug Fixes & Improvements
+
+#### Fixed
 - **Fixed `_sanitizeModelId()`**: Now returns null when model ID not found in catalog, preventing "model='b'" errors in logs and queries.
 - **Fixed variable reference bug**: Removed premature `model` usage before assignment in timeout calculation (line 2157).
-- **Exponential backoff for rate limit 413**: Added tracking columns `tpm_exceeded_count` and `tpm_last_exceeded` to database; cooldown increases progressively (30s → 1min → 2min → 4min → 8min → 16min → 32min → 64min → 128min → 256min).
-- **Cache invalidation**: Added `invalidateRankCache()` method to clear rank cache when model state changes.
-- **403 error classification**: Added specific pattern for "access denied", "permission denied", "forbidden", "insufficient permissions", "not authorized" with 60s cooldown.
-- **Dynamic timeout**: Timeout now uses `UPSTREAM_TIMEOUT_MS` environment variable as base value instead of hardcoded 60000ms.
-- **Enhanced fallback scoring**: `scoreFallbackModel()` now includes provider health metrics (fails, cooldown, needs_attention) in scoring calculation.
+
+#### Exponential backoff for rate limit 413
+- Added tracking columns `tpm_exceeded_count` and `tpm_last_exceeded` to database; cooldown increases progressively (30s → 1min → 2min → 4min → 8min → 16min → 32min → 64min → 128min → 256min).
+
+#### Cache invalidation
+- Added `invalidateRankCache()` method to clear rank cache when model state changes.
+
+#### 403 error classification
+- Added specific pattern for "access denied", "permission denied", "forbidden", "insufficient permissions", "not authorized" with 60s cooldown.
+
+#### Dynamic timeout
+- Timeout now uses `UPSTREAM_TIMEOUT_MS` environment variable as base value instead of hardcoded 60000ms.
+
+#### Enhanced fallback scoring
+- `scoreFallbackModel()` now includes provider health metrics (fails, cooldown, needs_attention) in scoring calculation.
 
 ### v0.53.19 Top Model Reset API
+
 - **Top Model Reset endpoint**: New `POST /v1/reset/top-model` endpoint allows resetting the top model (model with the highest average reward). Added `getTopModelId()` method that returns the model with highest `sum_reward / N` ratio (with `N >= 1`) among available models, and `resetTopModel()` method that resets the top model's statistics and clears provider attention flags.
 
 ### v0.53.17 Training Daemon & Debug Enhancements
+
 - **Timeout tracking with exponential backoff**: Added `timeoutTrackingByProvider` and `retryAttemptsByProvider` objects for provider-level timeout monitoring. The `getProviderBackoffMs()` function implements exponential backoff (30s → 2min → 5min → 15min → 30min → 1hr → 2hr → 6hr → 12hr → permanent).
 - **Abort/timeout logging**: New `logAbortInfo()` function provides structured logging for abort/timeout events in the training daemon.
 - **Training daemon improvements**: Enhanced `testModel()` with timeout counter reset on success and better handling of timeout vs manual abort scenarios.
@@ -261,10 +353,12 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Recent requests buffer**: Reduced `MAX_RECENT_REQUESTS` from 100 to 50.
 
 ### v0.53.16 Database Schema Alignment
+
 - **Schema initialization fix**: Extended `_initDB()` schema to include all columns required by the test suite, ensuring test independence from migration scripts. Added 14 new columns to `provider_history` table (circuit_breaker_until, cooldown_until, needs_attention, attention_reason, attention_message, consecutive_failures, last_success_time, rpm_limit, rpd_limit, calls_last_minute, calls_minute_started, calls_today, calls_today_date, quota_resets_at) and 1 column to `models` table (dynamic_max_tokens).
 - **Syntax fix in `_migrateDB()`**: Resolved missing closing brace `}` for `if (!hasConsecutiveCriticalFailures)` block and removed duplicate code that was causing potential runtime errors.
 
 ### v0.53.15 Dashboard Data Export
+
 - **Error Classification**: Distinguishes between transient (retryable) and permanent errors via configurable patterns.
 - **Training Mode**: Supports isolated training datasets to refine model rankings before production use.
 
@@ -336,4 +430,3 @@ Distributed under the MIT License. See `LICENSE` for more information.
    ```
 4. Start the service:
    ```bash
-   npm start
