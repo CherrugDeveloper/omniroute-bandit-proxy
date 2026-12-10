@@ -58,3 +58,9 @@ Non-obvious, project-specific guidance for code changes.
 - SQL queries with placeholders (`?`) MUST pass values to `stmt.get(params)` or `stmt.all(params)` - missing parameters cause "Too few parameter values were provided" errors
 - `getSecurityStats()` uses `COUNT(CASE WHEN cooldown_until > ? AND cooldown_until IS NOT NULL THEN 1 END)` - requires passing `now` timestamp
 - SQLite does NOT support `IF NOT EXISTS` in `ALTER TABLE ADD COLUMN` - use plain `ALTER TABLE table ADD COLUMN col type`
+
+## Context Window & Output Clamp (v0.53.57)
+- `max_input_tokens` (catalog) is an INPUT ceiling — never copy it into `max_tokens`/`max_completion_tokens` (output fields); providers reject oversized output limits.
+- Zoo Mode clamp in `src/index.mjs` (after per-model auto-compress, before sanitize): `bandit.clampOutputTokensToContext(requestBody, model, estimatedTokens)`; effective ceiling = `getEffectiveMaxInput()` = min positive of catalog limit and learned `dynamic_max_tokens`. Only clamps output limits the client actually sent (adds none when omitted); remaining <= 0 skips the model (unpin + exclude + `noteProviderFail(model, 'context-window-exceeded')`, non-hard error).
+- Training requests (`x-source: training` -> `feedbackSource === 'training'`) bypass the clamp entirely.
+- `getModels()` exposes `max_input_tokens` and `context_length` (same value) so Zoo Code can size its context dynamically; the upstream request body cannot inform the client.
