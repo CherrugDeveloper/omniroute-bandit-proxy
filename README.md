@@ -16,6 +16,12 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Comprehensive Data Export**: New "📋 Copia Tutti" button in the Unified History panel allows exporting all dashboard data (metrics, models, providers, logs, training status, and unified history) in structured TSV format for analysis and reporting.
 - **Quick Action Reset**: "🗑️ Reset All Stats & Logs" button in the Quick Actions bar for resetting all counters, punishment events, and request history.
 - **Toast Feedback**: All reset buttons execute immediately with centered toast notifications providing feedback (no confirmation dialogs).
+- **Repository Hygiene**: The `.gitignore` now excludes temporary working files (`plan.md`, `src/index.mjs.new`) and diagnostic scripts, ensuring only production code and tests are tracked.
+
+### v0.53.58 - 2026-12-10
+
+#### Changed
+- **Repository Hygiene**: Aggiunte al `.gitignore` le entry per `plan.md`, `src/index.mjs.new` e file temporanei non tracciati per mantenere solo codice di produzione e test nel repository
 
 ### v0.53.57 - 2026-12-10
 

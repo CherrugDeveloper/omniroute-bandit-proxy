@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.58] - 2026-12-10
+
+### Changed
+- **Repository hygiene**: Aggiunte al `.gitignore` le entry per `plan.md`, `src/index.mjs.new` e file di test/script temporanei non tracciati
+
 ## [0.53.57] - 2026-12-10
 
 ### Added

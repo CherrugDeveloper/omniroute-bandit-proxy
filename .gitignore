@@ -37,6 +37,8 @@ sync-tags.mjs
 git_log_with_hashes.txt
 raw_git_log.txt
 plans/
+plan.md
+src/index.mjs.new
 
 # IDE
 .vscode/
