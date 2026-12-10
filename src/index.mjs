@@ -2964,6 +2964,32 @@ trackRequestUpdate(requestId, {
         }
       }
     }
+    // === ZOO MODE: clamp output limit to the remaining context window ===
+    // The selected model's input ceiling (catalog limit, possibly lowered by
+    // the learned dynamic limit) minus the estimated input tokens is the
+    // space left for the reply. An explicitly requested output limit above
+    // that space is reduced; when the client omitted it, nothing is added
+    // and the provider default applies. Training requests are untouched.
+    if (feedbackSource !== 'training') {
+      const zooClamp = bandit.clampOutputTokensToContext(requestBody, model, estimatedTokens);
+      if (zooClamp.effectiveMax > 0 && zooClamp.remaining <= 0) {
+        slogWarn(`[CONTEXT] ${model} spazio residuo ${zooClamp.remaining} (max ${zooClamp.effectiveMax}, stimati ${estimatedTokens}) -> salto modello`);
+        if (sessionKey) {
+          const entry = sessionModels.get(sessionKey);
+          if (entry && entry.model === model) {
+            slogInfo(`[AFFINITY] pin ${model} senza spazio residuo -> unpin`);
+            sessionModels.delete(sessionKey);
+          }
+        }
+        noteProviderFail(model, 'context-window-exceeded');
+        excluded.add(model);
+        continue;
+      }
+      if (zooClamp.clamped) {
+        requestBody = zooClamp.body;
+        slogInfo(`[ZOO] ${model} limite output ridotto a ${zooClamp.remaining} (max contesto ${zooClamp.effectiveMax}, stimati ${estimatedTokens})`);
+      }
+    }
       // Sanitize messages, strip unsupported reasoning fields, and strip tools if model doesn't support them
       const modelSupportsTools = bandit.db.prepare(`SELECT supports_tools FROM catalog WHERE id = ?`).get(model)?.supports_tools === 1;
       if (!modelSupportsTools && requestBody?.tools) {

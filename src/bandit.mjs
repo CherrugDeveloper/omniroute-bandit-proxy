@@ -4047,6 +4047,39 @@ export class DiscountedUCB1Bandit {
     return dynMax;
   }
 
+  getEffectiveMaxInput(modelId) {
+    // Effective input ceiling for a model: the minimum positive value between
+    // the authoritative catalog limit and the learned dynamic limit. Returns
+    // 0 when neither is known, meaning "no known limit".
+    const limits = [this.getModelMaxInput(modelId), this.getDynamicMaxTokens(modelId)].filter(v => v > 0);
+    return limits.length ? Math.min(...limits) : 0;
+  }
+
+  clampOutputTokensToContext(requestBody, modelId, estimatedTokens) {
+    // Clamps an explicitly requested output limit (max_tokens /
+    // max_completion_tokens) to the space remaining in the model's context
+    // window after the estimated input. The input limit is NOT copied into
+    // the output field: when the client omitted an output limit, the body is
+    // returned unchanged so the provider default applies.
+    const effectiveMax = this.getEffectiveMaxInput(modelId);
+    if (!requestBody || typeof requestBody !== 'object' || effectiveMax <= 0) {
+      return { body: requestBody, clamped: false, remaining: 0, effectiveMax };
+    }
+    const remaining = effectiveMax - (estimatedTokens || 0);
+    if (remaining <= 0) {
+      return { body: requestBody, clamped: false, remaining, effectiveMax };
+    }
+    let clamped = false;
+    const body = { ...requestBody };
+    for (const key of ['max_tokens', 'max_completion_tokens']) {
+      if (typeof body[key] === 'number' && body[key] > remaining) {
+        body[key] = remaining;
+        clamped = true;
+      }
+    }
+    return { body: clamped ? body : requestBody, clamped, remaining, effectiveMax };
+  }
+
   reviveModel(modelId) {
     this.db.prepare(
       `UPDATE models SET cooldown_until = 0, degraded = 0, permanent = 0, banned_since = 0 WHERE id = ?`
@@ -4253,6 +4286,8 @@ export class DiscountedUCB1Bandit {
         supports_tools: model.supports_tools === 1,
         supports_vision: model.supports_vision === 1,
         dynamic_max_tokens: model.dynamic_max_tokens,
+        max_input_tokens: model.max_input_tokens || 0,
+        context_length: model.max_input_tokens || 0,
         consecutive_5xx: model.consecutive_5xx,
         rank: calculatedRank,
         total_latency: model.total_latency || 0,
