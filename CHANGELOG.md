@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.60] - 2026-12-12
+
+### Added
+- **config/bandit.json**: Added transient error patterns for network-fetch-error (`fetch failed`), DuckDuckGo browser pool issues (`DuckDuckGo.*needs.*browser|browser pool`), Codex bridge misconfiguration (`Codex.*transport.*not configured|Codex.*app-server.*not configured`), and Devin agentic bridge misconfiguration (`Devin.*bridge.*not configured|devin.*agentic.*bridge.*not configured`) — all classified as `cooldown-model` (TRANSIENT)
+
 ## [0.53.59] - 2026-12-12
 
 ### Added

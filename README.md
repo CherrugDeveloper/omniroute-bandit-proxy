@@ -19,6 +19,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Repository Hygiene**: The `.gitignore` now excludes temporary working files (`plan.md`, `src/index.mjs.new`) and diagnostic scripts, ensuring only production code and tests are tracked.
 - **Network Error Classification**: Transient patterns for `ECONNREFUSED`, DNS failures (`ENOTFOUND`), `ECONNRESET`, unreachable networks/hosts, `500`/`507` upstream errors, and a fuzzy keyword fallback in `_classifyError()` with status-aware cooldowns (4xx → 30s, 5xx/network → 60s); every classified error is recorded in `punishment_events`, and fallback classifications never count toward the 5-strike ban.
 
+### v0.53.60 - 2026-12-12
+
+#### Added
+- **config/bandit.json**: Added transient error patterns for network-fetch-error (`fetch failed`), DuckDuckGo browser pool issues (`DuckDuckGo.*needs.*browser|browser pool`), Codex bridge misconfiguration (`Codex.*transport.*not configured|Codex.*app-server.*not configured`), and Devin agentic bridge misconfiguration (`Devin.*bridge.*not configured|devin.*agentic.*bridge.*not configured`) — all classified as `cooldown-model` (TRANSIENT)
+
 ### v0.53.59 - 2026-12-12
 
 #### Added
