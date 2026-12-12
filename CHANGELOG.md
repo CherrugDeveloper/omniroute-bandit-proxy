@@ -5,6 +5,16 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.59] - 2026-12-12
+
+### Added
+- **config/bandit.json**: Added transient error patterns for network-level failures (`ECONNREFUSED`, `ENOTFOUND`/DNS resolution, `ECONNRESET`/`socket hang up`, `ENETUNREACH`, `EHOSTDOWN`), generic `500 internal server error`, `507 insufficient storage`, and a catch-all `internal server error|unexpected error|server error` pattern — all classified as `cooldown-model` (TRANSIENT) so infrastructure hiccups no longer risk permanent bans
+- **src/bandit.mjs**: `_classifyError()` fallback now performs fuzzy keyword matching (timeout, connection-refused, dns-error, connection-reset, server-error, internal-error, rate-limit) and applies status-aware cooldowns (4xx → 30s, 5xx/network keywords → 60s, default 15s) instead of a flat 15s cooldown for unmatched errors
+- **src/bandit.mjs**: `recordFeedback()` now populates the `punishment_events` table via `recordPunishmentEvent()` for every classified error, improving traceability in the dashboard Unified History
+
+### Fixed
+- **src/bandit.mjs**: `_isCriticalFailure()` now explicitly excludes `classification-fallback`, `transient-400-error`, and `transient-404` errors from the 5-strike counter, preventing generic fallback classifications from escalating to permanent bans
+
 ## [0.53.58] - 2026-12-10
 
 ### Changed

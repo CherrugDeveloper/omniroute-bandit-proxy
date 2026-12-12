@@ -28,6 +28,12 @@ package-lock.json
 
 # Temp
 *.bak
+*.tmp
+*.orig
+*.swp
+*.swo
+*~
+*.new
 *.save.*
 old_changelog.txt
 .train-daemon.pid
