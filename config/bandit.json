@@ -53,6 +53,10 @@
         { "pattern": "Model not found in active live catalog|unknown model|model_?not.?found|invalid model|does not exist|no longer available|not available in active live catalog", "action": "cooldown-model", "duration": 600000, "reason": "model-not-found" },
         { "pattern": "404", "action": "cooldown-model", "duration": 120000, "reason": "transient-404", "status": 404 },
         { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 60000, "reason": "stream-error" },
+        { "pattern": "fetch failed", "action": "cooldown-model", "duration": 60000, "reason": "network-fetch-error", "category": "TRANSIENT" },
+        { "pattern": "DuckDuckGo.*needs.*browser|browser pool", "action": "cooldown-model", "duration": 60000, "reason": "provider-misconfigured" },
+        { "pattern": "Codex.*transport.*not configured|Codex.*app-server.*not configured", "action": "cooldown-model", "duration": 300000, "reason": "provider-misconfigured" },
+        { "pattern": "Devin.*bridge.*not configured|devin.*agentic.*bridge.*not configured", "action": "cooldown-model", "duration": 300000, "reason": "provider-misconfigured" },
         { "pattern": "502|503|504", "action": "cooldown-model", "duration": 300000, "reason": "upstream-error", "category": "TRANSIENT" },
         { "pattern": "internal server error|unexpected error|internal error|server error|unexpected response", "action": "cooldown-model", "duration": 60000, "reason": "unexpected-error", "category": "TRANSIENT" }
       ],
