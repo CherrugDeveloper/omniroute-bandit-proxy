@@ -1596,6 +1596,18 @@ export class DiscountedUCB1Bandit {
               }
               slogInfo(`[BANDIT] Error classified: ${JSON.stringify(c)}`);
 
+              // Populate punishment_events table for traceability
+              this.recordPunishmentEvent(
+                c.category === "PERMANENT" ? EVENT_TYPES.BAN_MODEL : EVENT_TYPES.COOLDOWN_MODEL,
+                provider,
+                sanitizedModelId,
+                c.reason,
+                c.cooldownMs || 0,
+                1, // failures
+                0, // consecutive
+                source
+              );
+
               // Fix A: provider misconfigured cascade - se tutti i modelli del provider
               // falliscono per misconfigurazione, applica cooldown-provider invece di cooldown-model
               // per evitare di punire ogni modello singolarmente in un loop infinito.
@@ -2305,13 +2317,47 @@ export class DiscountedUCB1Bandit {
     }
 
     const defaultReason = reason === "unknown" ? "classification-fallback" : reason;
-    slogInfo(`[BANDIT-CLASSIFY-DIAG-FALLBACK] Nessun pattern matchato | status=${status} | provider=${resolvedProvider} | reason=${reason} | message=${message.substring(0, 200)}`);
-    slogInfo(`[BANDIT-CLASSIFY-RESULT] action=cooldown-model reason=${defaultReason} cooldownMs=15000`);
+    
+    // Fuzzy matching for localized errors - multi-language support
+    const keywords = [];
+    if (/timeout|timed.?out/i.test(message)) keywords.push('timeout');
+    if (/econnrefused|connection refused/i.test(message)) keywords.push('connection-refused');
+    if (/enotfound|dns|not found|resolution failed/i.test(message)) keywords.push('dns-error');
+    if (/econnreset|connection reset|hang up/i.test(message)) keywords.push('connection-reset');
+    if (/502|503|504|bad gateway|service unavailable/i.test(message)) keywords.push('server-error');
+    if (/500|internal server/i.test(message)) keywords.push('internal-error');
+    if (/rate.?limit|throttled|quota.?exceeded/i.test(message)) keywords.push('rate-limit');
+
+    // Enhanced fallback logic to distinguish transient vs permanent
+    let fallbackCategory = "TRANSIENT";
+    let fallbackCooldownMs = 15000;
+
+    // 4xx general errors (excluding 401, 402 which are handled) -> transient
+    if (status >= 400 && status < 500 && status !== 401 && status !== 402) {
+      fallbackCategory = "TRANSIENT";
+      fallbackCooldownMs = 30000;
+    }
+
+    // 5xx errors -> transient
+    if (status >= 500 && status < 600) {
+      fallbackCategory = "TRANSIENT";
+      fallbackCooldownMs = 60000;
+    }
+
+    // Specific network errors -> transient
+    if (keywords.length > 0) {
+      fallbackCategory = "TRANSIENT";
+      fallbackCooldownMs = 60000;
+    }
+
+    slogInfo(`[BANDIT-CLASSIFY-DIAG-FALLBACK] Nessun pattern matchato | status=${status} | provider=${resolvedProvider} | reason=${defaultReason} | keywords=${keywords.join(',')} | fallbackCategory=${fallbackCategory} | message=${message.substring(0, 200)}`);
+    slogInfo(`[BANDIT-CLASSIFY-RESULT] action=cooldown-model reason=${defaultReason} cooldownMs=${fallbackCooldownMs}`);
+    
     return {
       action: "cooldown-model",
       reason: defaultReason,
-      cooldownMs: 15000,
-      category: "TRANSIENT"
+      cooldownMs: fallbackCooldownMs,
+      category: fallbackCategory
     };
   }
 
@@ -2336,6 +2382,11 @@ export class DiscountedUCB1Bandit {
     const message = errorMessage || errorDetails?.message || "";
     const status = statusCode || errorDetails?.status || 0;
     
+    // classification-fallback and generic errors are NOT critical
+    if (/classification-fallback|transient-400-error|transient-404/.test(message)) {
+      return false;
+    }
+
     // 403 Forbidden - key indicators of critical failures
     if (status === 403) {
       // Account disabled, banned, suspended - permanent issues

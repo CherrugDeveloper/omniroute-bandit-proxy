@@ -24,6 +24,13 @@
     "rehabilitationPeriodMs": 172800000,
     "classification": {
       "transientErrors": [
+        { "pattern": "ECONNREFUSED|connection refused", "action": "cooldown-model", "duration": 60000, "reason": "connection-refused", "category": "TRANSIENT" },
+        { "pattern": "ENOTFOUND|getaddrinfo ENOTFOUND|dns.*lookup failed|name resolution failed", "action": "cooldown-model", "duration": 60000, "reason": "dns-resolution-failed", "category": "TRANSIENT" },
+        { "pattern": "ECONNRESET|connection reset by peer|socket hang up", "action": "cooldown-model", "duration": 60000, "reason": "connection-reset", "category": "TRANSIENT" },
+        { "pattern": "ENETUNREACH|network is unreachable|host unreachable", "action": "cooldown-model", "duration": 120000, "reason": "network-unreachable", "category": "TRANSIENT" },
+        { "pattern": "EHOSTDOWN|host is down", "action": "cooldown-model", "duration": 120000, "reason": "host-down", "category": "TRANSIENT" },
+        { "pattern": "500 internal server error|500.*internal", "action": "cooldown-model", "duration": 90000, "reason": "internal-server-error", "category": "TRANSIENT" },
+        { "pattern": "507.*insufficient storage|insufficient storage", "action": "cooldown-model", "duration": 120000, "reason": "insufficient-storage", "category": "TRANSIENT" },
         { "pattern": "Playwright.*502|Playwright.*503|Cloudflare.*502|Cloudflare.*503|cloudflare|cf_", "action": "cooldown-model", "duration": 300000, "reason": "upstream-error", "category": "TRANSIENT" },
         { "pattern": "502.*timeout|503.*timeout|504 timeout|504 gateway timeout|gateway timeout", "action": "cooldown-model", "duration": 300000, "reason": "gateway-timeout", "category": "TRANSIENT" },
         { "pattern": "502.*high demand|502.*overloaded|502.*temporarily unavailable|503.*high demand|503.*overloaded|503.*temporarily unavailable", "action": "cooldown-model", "duration": 60000, "reason": "upstream-overloaded", "category": "TRANSIENT" },
@@ -46,7 +53,8 @@
         { "pattern": "Model not found in active live catalog|unknown model|model_?not.?found|invalid model|does not exist|no longer available|not available in active live catalog", "action": "cooldown-model", "duration": 600000, "reason": "model-not-found" },
         { "pattern": "404", "action": "cooldown-model", "duration": 120000, "reason": "transient-404", "status": 404 },
         { "pattern": "SSE contains error|SSE chunk error|stream error|keepalive|connection|chunk", "action": "cooldown-model", "duration": 60000, "reason": "stream-error" },
-        { "pattern": "502|503|504", "action": "cooldown-model", "duration": 300000, "reason": "upstream-error", "category": "TRANSIENT" }
+        { "pattern": "502|503|504", "action": "cooldown-model", "duration": 300000, "reason": "upstream-error", "category": "TRANSIENT" },
+        { "pattern": "internal server error|unexpected error|internal error|server error|unexpected response", "action": "cooldown-model", "duration": 60000, "reason": "unexpected-error", "category": "TRANSIENT" }
       ],
       "permanentErrors": [
         { "pattern": "account.?(?:disabled|suspended|banned|terminated|closed|deactivated)|organization.?(?:disabled|suspended|banned|deleted|deactivated)|project.?(?:deleted|disabled|suspended)|workspace.?(?:disabled|suspended|deleted)|policy.?violation|provider.?banned|banned|suspended", "action": "ban-provider", "scope": "provider" },
