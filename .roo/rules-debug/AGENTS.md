@@ -10,6 +10,9 @@ Non-obvious, project-specific guidance for debugging.
 - Exponential backoff cooldowns: 30s → 2min → 5min → 15min → 30min → 1hr → 2hr → 6hr → 12hr → permanent (10+).
 - Training daemon: `TRAIN_MAX_TIMEOUT_SKIP` (default: 3) and `TRAIN_MAX_FAIL_SKIP` (default: 5) env vars control provider skip thresholds.
 - Structured logger: `LOG_LEVEL` env var (alias of `STRUCTURED_LOG_LEVEL`) accepts `debug|info|warn|error`.
+- Network errors (`ECONNREFUSED`, `ENOTFOUND`/DNS, `ECONNRESET`, `ENETUNREACH`, `EHOSTDOWN`, 500/507) are transient `cooldown-model` (v0.53.59), NOT critical — do not diagnose them as bans.
+- Unmatched errors hit the fuzzy fallback in `_classifyError()` (keywords + status-aware cooldown 15s/30s/60s); `classification-fallback` never counts toward the 5-strike ban.
+- Every classified error is persisted to `punishment_events` by `recordFeedback()` — query it before assuming the dashboard history is broken.
 
 ## Database & State
 - `better-sqlite3`; migrations are additive-only (`ADD COLUMN` in `_migrateDB`).

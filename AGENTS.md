@@ -37,6 +37,9 @@ This file provides guidance to agents when working with code in this repository.
 - Cascade ban guard: paid-group-ban UPDATE includes `AND permanent = 0`
 - Cascade guard skip list covers capability-based rejections (`non_chat_model_excluded`, `no_tools_support`, `max_input_tokens_exceeded`, `exclude_thinking`, `dynamic_max_tokens_exceeded`) so capability mismatches never trigger cooldowns
 - Emergency rejection countermeasure downgraded from `ban-model` to `cooldown-model` (300000ms)
+- Network-level errors (`ECONNREFUSED`, `ENOTFOUND`/DNS, `ECONNRESET`/`socket hang up`, `ENETUNREACH`, `EHOSTDOWN`, 500/507) are **transient cooldown-model** in `config/bandit.json` (v0.53.59) — never critical; they must precede generic `5xx|server-error` patterns
+- `_classifyError()` fallback (no pattern matched) does fuzzy keyword matching and status-aware cooldowns (4xx→30s, 5xx/network→60s, default 15s); `classification-fallback`/`transient-400-error`/`transient-404` are explicitly NOT critical in `_isCriticalFailure()`
+- `recordFeedback()` records every classified error in `punishment_events` via `recordPunishmentEvent()` — check that table first when dashboard Unified History looks empty
 
 ## Cascade Ban Prevention (v0.53.10)
 - 5-strike paid-group-ban now sets only `needs_attention = 1` on provider_history (NOT `permanent = 1`) — ban isolated to individual model
