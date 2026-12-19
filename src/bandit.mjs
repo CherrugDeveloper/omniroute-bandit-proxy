@@ -10,6 +10,8 @@ import { info as slogInfo, error as slogError, warn as slogWarn, debug as slogDe
 
 // PERFORMANCE OPTIMIZATION: Global regex patterns for model filtering
 // These patterns are pre-compiled once and reused to avoid creating new RegExp objects on each call
+const FIVE_STRIKE_THRESHOLD = 5;
+const DEFAULT_COOLDOWN_MS = 300000;
 const THINKING_MODEL_PATTERN = /thinking|reasoning|[-_]r1[-_]|[-_]r1$|^r1[-_]|o1[-_]|o3[-_]|o4[-_]|qwq/i;
 const NON_CHAT_MODEL_PATTERN = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|tts|speech|stt|whisper|voice|audio|embed|embedding|rerank|moderation)([-_/]|$)/i;
 const IMAGE_GEN_MODEL_PATTERN = /(^|[-_/])(dall-e|stable-diffusion|imagen|sdxl|flux|midjourney|image-generation|playground|aihorde)([-_/]|$)/i;
@@ -199,6 +201,45 @@ export class DiscountedUCB1Bandit {
     this.pricingFilter = normalizedFilter;
   }
 
+  _handleCriticalFailure(sanitizedModelId, provider, modelId, statusCode, errorDetails, currentConsecutiveCritical) {
+    const newConsecutiveCritical = currentConsecutiveCritical + 1;
+    slogInfo(`[BANDIT-5STRIKE] INCREMENT | model=${modelId} | consecutive_critical_failures: ${currentConsecutiveCritical} -> ${newConsecutiveCritical} | status=${statusCode} | reason=${errorDetails?.reason || 'unknown'}`);
+    
+    // Check for 5-strike rule: permanent ban after 5 consecutive critical failures
+    if (newConsecutiveCritical >= FIVE_STRIKE_THRESHOLD) {
+      // Check if this is a paid model - if so, punish the entire paid sub-group for that provider
+      const modelRow = this.db.prepare("SELECT is_paid FROM models WHERE id = ?").get(sanitizedModelId);
+      const isPaidModel = modelRow && modelRow.is_paid === 1;
+      
+      // Isolate ban to the single model to avoid cascading bans across all paid models
+      const existing = this.db.prepare("SELECT id FROM models WHERE id = ?").get(sanitizedModelId);
+      if (!existing) {
+        // New model: insert with default metrics (N=0, sum_reward=0, fails=0, etc.)
+        this.db.prepare(
+          `INSERT INTO models (id, provider, permanent, banned_since, N, sum_reward, fails, cooldown_until, last_used_index, consecutive_critical_failures, total_failures, consecutive_5xx, degraded, is_paid)
+           VALUES (?, ?, 1, ?, 0, 0, 0, 0, 0, ?, 0, 0, 0, ?)`
+        ).run(sanitizedModelId, provider, Date.now(), newConsecutiveCritical, isPaidModel ? 1 : 0);
+      } else {
+        // Existing model: only update ban-related columns, preserve all metrics
+        this.db.prepare(
+          `UPDATE models SET permanent = 1, banned_since = ?, consecutive_critical_failures = ?, cooldown_until = 0 WHERE id = ?`
+        ).run(Date.now(), newConsecutiveCritical, sanitizedModelId);
+      }
+      
+      // Sync provider_history: mark provider as needing attention when individual model is permanently banned
+      this.db.prepare(
+        `UPDATE provider_history SET needs_attention = 1, attention_reason = ?, attention_message = ? WHERE provider = ?`
+      ).run('5-strike-permanent-ban', `Model permanently banned: ${sanitizedModelId} (5-strike-rule)`, provider);
+      
+      slogInfo(`[BANDIT-5STRIKE] PERMANENT-BAN | model=${modelId} provider=${provider} | 5 consecutive critical failures detected | total_critical=${newConsecutiveCritical} | reason=5-strike-rule | STATUS_CODE=${statusCode}`);
+      logPunishment({ bandit: this, type: EVENT_TYPES.BAN_MODEL, provider, modelId: sanitizedModelId, reason: '5-strike-rule', cooldownMs: 0, failures: newConsecutiveCritical, consecutive: newConsecutiveCritical });
+    } else {
+      // Just increment the counter, don't ban yet
+      this.db.prepare(`UPDATE models SET consecutive_critical_failures = ? WHERE id = ?`).run(newConsecutiveCritical, sanitizedModelId);
+      slogInfo(`[BANDIT-5STRIKE] COUNT | model=${modelId} | consecutive_critical_failures=${newConsecutiveCritical}/${FIVE_STRIKE_THRESHOLD} | STATUS_CODE=${statusCode} | not yet permanent ban`);
+    }
+  }
+
   _initDB() {
     try {
       this.db.exec(`
@@ -305,6 +346,7 @@ export class DiscountedUCB1Bandit {
         CREATE INDEX IF NOT EXISTS idx_models_is_paid ON models(is_paid);
         CREATE INDEX IF NOT EXISTS idx_models_provider_paid ON models(provider, is_paid);
         CREATE INDEX IF NOT EXISTS idx_provider_history_needs_attention ON provider_history(needs_attention);
+        CREATE INDEX IF NOT EXISTS idx_request_logs_end_started ON request_logs(ended_at, started_at);
       `);
     } catch (err) {
       slogError("[BANDIT] Errore inizializzazione DB:", err.message);
@@ -1859,66 +1901,7 @@ export class DiscountedUCB1Bandit {
         
         // Track consecutive critical failures for 5-strike rule
         if (isCriticalFailure) {
-          const newConsecutiveCritical = currentConsecutiveCritical + 1;
-          slogInfo(`[BANDIT-5STRIKE] INCREMENT | model=${modelId} | consecutive_critical_failures: ${currentConsecutiveCritical} -> ${newConsecutiveCritical} | status=${statusCode} | reason=${errorDetails?.reason || 'unknown'}`);
-          
-          // Check for 5-strike rule: permanent ban after 5 consecutive critical failures
-          if (newConsecutiveCritical >= 5) {
-            // Check if this is a paid model - if so, punish the entire paid sub-group for that provider
-            const modelRow = this.db.prepare("SELECT is_paid FROM models WHERE id = ?").get(sanitizedModelId);
-            const isPaidModel = modelRow && modelRow.is_paid === 1;
-            
-            if (isPaidModel) {
-              // PUNISH ONLY THE INDIVIDUAL MODEL (not the entire paid sub-group)
-              // Isolate ban to the single model to avoid cascading bans across all paid models
-              const existing = this.db.prepare("SELECT id FROM models WHERE id = ?").get(sanitizedModelId);
-              if (!existing) {
-                // New model: insert with default metrics (N=0, sum_reward=0, fails=0, etc.)
-                this.db.prepare(
-                  `INSERT INTO models (id, provider, permanent, banned_since, N, sum_reward, fails, cooldown_until, last_used_index, consecutive_critical_failures, total_failures, consecutive_5xx, degraded, is_paid)
-                   VALUES (?, ?, 1, ?, 0, 0, 0, 0, 0, ?, 0, 0, 0, 0)`
-                ).run(sanitizedModelId, provider, Date.now(), newConsecutiveCritical);
-              } else {
-                // Existing model: only update ban-related columns, preserve all metrics
-                this.db.prepare(
-                  `UPDATE models SET permanent = 1, banned_since = ?, consecutive_critical_failures = ?, cooldown_until = 0 WHERE id = ?`
-                ).run(Date.now(), newConsecutiveCritical, sanitizedModelId);
-              }
-              // Sync provider_history: mark provider as needing attention when individual model is permanently banned
-              // Do NOT set provider_history.permanent = 1 - isolate ban to individual model only
-              this.db.prepare(
-                `UPDATE provider_history SET needs_attention = 1, attention_reason = ?, attention_message = ? WHERE provider = ?`
-              ).run('5-strike-permanent-ban', `Model permanently banned: ${sanitizedModelId} (5-strike-rule)`, provider);
-              slogInfo(`[BANDIT-5STRIKE] PERMANENT-BAN | model=${modelId} provider=${provider} | 5 consecutive critical failures detected | total_critical=${newConsecutiveCritical} | reason=5-strike-rule | STATUS_CODE=${statusCode}`);
-              logPunishment({ bandit: this, type: EVENT_TYPES.BAN_MODEL, provider, modelId: sanitizedModelId, reason: '5-strike-rule', cooldownMs: 0, failures: newConsecutiveCritical, consecutive: newConsecutiveCritical });
-            } else {
-              // Non-paid model: just ban the individual model
-              // Use INSERT OR REPLACE for new models, UPDATE preserves metrics for existing models
-              const existing = this.db.prepare("SELECT id FROM models WHERE id = ?").get(sanitizedModelId);
-              if (!existing) {
-                // New model: insert with default metrics (N=0, sum_reward=0, fails=0, etc.)
-                this.db.prepare(
-                  `INSERT INTO models (id, provider, permanent, banned_since, N, sum_reward, fails, cooldown_until, last_used_index, consecutive_critical_failures, total_failures, consecutive_5xx, degraded, is_paid)
-                   VALUES (?, ?, 1, ?, 0, 0, 0, 0, 0, ?, 0, 0, 0, 0)`
-                ).run(sanitizedModelId, provider, Date.now(), newConsecutiveCritical);
-              } else {
-                // Existing model: only update ban-related columns, preserve all metrics
-                this.db.prepare(
-                  `UPDATE models SET permanent = 1, banned_since = ?, consecutive_critical_failures = ?, cooldown_until = 0 WHERE id = ?`
-                ).run(Date.now(), newConsecutiveCritical, sanitizedModelId);
-              }
-              // Sync provider_history: mark provider as needing attention when individual model is permanently banned
-              this.db.prepare(
-                `UPDATE provider_history SET needs_attention = 1, attention_reason = ?, attention_message = ? WHERE provider = ?`
-              ).run('5-strike-permanent-ban', `Model permanently banned: ${sanitizedModelId} (5-strike-rule)`, provider);
-              slogInfo(`[BANDIT-5STRIKE] PERMANENT-BAN | model=${modelId} provider=${provider} | 5 consecutive critical failures detected | total_critical=${newConsecutiveCritical} | reason=5-strike-rule | STATUS_CODE=${statusCode}`);
-              logPunishment({ bandit: this, type: EVENT_TYPES.BAN_MODEL, provider, modelId: sanitizedModelId, reason: '5-strike-rule', cooldownMs: 0, failures: newConsecutiveCritical, consecutive: newConsecutiveCritical });
-            }
-          } else {
-            // Just increment the counter, don't ban yet
-            this.db.prepare(`UPDATE models SET consecutive_critical_failures = ? WHERE id = ?`).run(newConsecutiveCritical, sanitizedModelId);
-            slogInfo(`[BANDIT-5STRIKE] COUNT | model=${modelId} | consecutive_critical_failures=${newConsecutiveCritical}/5 | STATUS_CODE=${statusCode} | not yet permanent ban`);
-          }
+          this._handleCriticalFailure(sanitizedModelId, provider, modelId, statusCode, errorDetails, currentConsecutiveCritical);
         } else {
           // Non-critical failure: reset consecutive_critical_failures counter
           if (currentConsecutiveCritical > 0) {

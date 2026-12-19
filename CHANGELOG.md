@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.61] - 2026-12-19
+
+### Performance
+- **src/bandit.mjs**: Added composite database index `idx_request_logs_end_started ON request_logs(ended_at, started_at)` to optimize latency queries in the dashboard for faster request log filtering by time range
+
+### Changed
+- **src/bandit.mjs**: Extracted magic numbers into global constants (`FIVE_STRIKE_THRESHOLD = 5`, `DEFAULT_COOLDOWN_MS = 300000`) for improved maintainability and consistency with the 5-strike rule system
+- **src/bandit.mjs**: Created `_handleCriticalFailure()` method to centralize the complex 5-strike logic, eliminating code duplication between paid and non-paid model branches and improving code readability
+
 ## [0.53.60] - 2026-12-12
 
 ### Added
