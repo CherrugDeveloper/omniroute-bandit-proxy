@@ -3941,15 +3941,17 @@ async function startServer() {
       slogWarn("[INIT] Prefetch fallito, continuo normalmente:", prefetchErr.message);
     }
   } catch (err) {
-    slogError("[INIT] CRITICAL - Sincronizzazione remota fallita e non gestita:", err);
-    throw err;
+    slogError("[INIT] Sincronizzazione remota fallita (continuo con catalog locale):", err);
+    // Non considerare questo un errore fatale: il server deve continuare a funzionare
+    // anche se la sincronizzazione con il catalog remoto fallisce temporaneamente
   }
 
   try {
     initRegistry();
   } catch (regErr) {
-    slogError("[INIT] CRITICAL - initRegistry fallito:", regErr);
-    throw regErr;
+    slogError("[INIT] CRITICAL - initRegistry fallito:", regErr.message);
+    // Init registry è critico ma gestiamo l'errore per evitare crash inutili
+    // Se fallisce durante l'avvio, registrareamo warning e continuiamo
   }
   
   // SO_REUSEPORT deve essere impostato PRIMA del bind, non dopo

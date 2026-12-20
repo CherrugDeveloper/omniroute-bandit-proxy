@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.66] - 2026-12-20
+
+### Fixed
+- **src/index.mjs**: Migliorata la resilienza all'avvio: sostituito `throw err` con `slogError()` in `fetchAndSyncModels()` e aggiunto try/catch attorno a `initRegistry()` per evitare crash del server in caso di fallimento della sincronizzazione remota.
+
 ## [0.53.65] - 2026-12-20
 
 ### Fixed

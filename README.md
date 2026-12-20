@@ -19,6 +19,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Repository Hygiene**: The `.gitignore` now excludes temporary working files (`plan.md`, `src/index.mjs.new`) and diagnostic scripts, ensuring only production code and tests are tracked.
 - **Network Error Classification**: Transient patterns for `ECONNREFUSED`, DNS failures (`ENOTFOUND`), `ECONNRESET`, unreachable networks/hosts, `500`/`507` upstream errors, and a fuzzy keyword fallback in `_classifyError()` with status-aware cooldowns (4xx → 30s, 5xx/network → 60s); every classified error is recorded in `punishment_events`, and fallback classifications never count toward the 5-strike ban.
 
+### v0.53.66 - 2026-12-20
+
+#### Fixed
+- **src/index.mjs**: Migliorata la resilienza all'avvio: sostituito `throw err` con `slogError()` in `fetchAndSyncModels()` e aggiunto try/catch attorno a `initRegistry()` per evitare crash del server in caso di fallimento della sincronizzazione remota.
+
 ### v0.53.65 - 2026-12-20
 
 #### Fixed
