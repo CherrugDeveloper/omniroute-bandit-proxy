@@ -1214,7 +1214,7 @@ export class DiscountedUCB1Bandit {
     } catch (err) {
       // Network/fetch error - fall back to cache or configuration fallback models
       console.log("DEBUG: outer fetch catch:", err.message);
-      slogWarn("[BANDIT] Attenzione: Impossibile sincronizzare i modelli da remoto:", err.message);
+      slogWarn("[BANDIT] Attenzione: Impossibile sincronizzare i modelli da remoto:", { error: err.message });
       try {
         console.log("DEBUG: checking db catalog cache");
         const cachedCount = this.db.prepare("SELECT COUNT(*) as count FROM catalog").get().count;

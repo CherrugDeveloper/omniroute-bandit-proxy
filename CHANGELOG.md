@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.64] - 2026-12-20
+
+### Fixed
+- **src/bandit.mjs**: Corretto bug nel logging che causava la serializzazione errata dei messaggi di errore in `fetchAndSyncModels()`.
+- **src/index.mjs**: Modificata la funzione `startServer` per attendere correttamente il completamento del bind del server HTTP, risolvendo il crash all'avvio causato da una gestione asincrona scorretta.
+
 ## [0.53.63] - 2026-12-20
 
 ### Fixed

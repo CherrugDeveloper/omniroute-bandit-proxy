@@ -3970,13 +3970,17 @@ async function startServer() {
     }
   });
 
-  server.listen({
-    port: PORT,
-    host: "127.0.0.1",
-    reusePort: true
-  }, () => {
-    slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
-    slogInfo(`[PROXY] PID: ${process.pid} | Timestamp: ${new Date().toISOString()}`);
+  await new Promise((resolve, reject) => {
+    server.listen({
+      port: PORT,
+      host: "127.0.0.1",
+      reusePort: true
+    }, () => {
+      slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
+      slogInfo(`[PROXY] PID: ${process.pid} | Timestamp: ${new Date().toISOString()}`);
+      resolve();
+    });
+    server.on("error", reject);
   });
 
   // Initialize event buffer from database (for dashboard display)
