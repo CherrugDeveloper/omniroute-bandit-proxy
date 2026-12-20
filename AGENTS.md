@@ -86,6 +86,12 @@ This file provides guidance to agents when working with code in this repository.
 - Added `POST /v1/reset/top-model` endpoint to reset the top model (highest average reward)
 - Added `getTopModelId()` method in bandit.mjs - returns model ID sorted by sum_reward/N DESC (N >= 1)
 - Added `resetTopModel()` method - resets top model statistics and clears provider attention flags
+## Port Conflict Detection (Phase 3.3)
+- **Port Check API**: `/v1/port/check` endpoint accepts `port` (number, default: 8080) and `host` (string, default: 127.0.0.1) query parameters; returns `{available: boolean, port: number, host: string, error?: string, timestamp: ISO8601}`
+- **Port Info API**: `/v1/port/info` endpoint accepts `port` (number, default: 8080) query parameter; returns process information if port is in use
+- **checkPortAvailable()**: Non-blocking port availability test using HTTP server bind with configurable timeout (default: 2000ms)
+- **EADDRINUSE handling**: When port is occupied, returns `{available: false, error: "EADDRINUSE", port: <number>, host: <string>, timestamp: "<ISO8601>"}`
+- **Usage pattern**: Always check port availability before attempting to bind, especially in scripts and during server startup
 
 ## Bash Scripts (Non-Obvious)
 - **restart-safe.sh**: Supports `--dry-run`, `--timeout N`, `--verbose`, `-f/--follow`, `--no-refresh/-n`
