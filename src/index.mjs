@@ -16,8 +16,8 @@ import { createThrottledLogger, isLowValueNoise, buildDenylistRegex, isCorsDebug
 import fs from "node:fs";
 import * as WebSocket from "ws";
 import { createPunishmentEvents, formatEventPayload, initializeEventBuffer, getEventCount } from "./events.mjs";
-import { getStatsAggregator, shutdownStatsAggregator } from "./stats-aggregator.mjs";
 import { initializePrefetch } from "./model-prefetch.mjs";
+import { checkPortAvailable, getPortInfo } from "./port-utils.mjs";
 EventEmitter.defaultMaxListeners = 50;
 
 // Pre-compiled regex patterns for static fallback model filtering
@@ -2072,6 +2072,32 @@ app.get("/v1/scripts", requireAuth, (req, res) => {
     res.json({ scripts });
   } catch (e) {
     slogError("[API] Errore lettura script:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// ========================================
+// PORT CONFLICT DETECTION ENDPOINTS
+// ========================================
+
+app.get("/v1/port/check", requireAuth, async (req, res) => {
+  try {
+    const port = parseInt(req.query.port) || 8080;
+    const result = await checkPortAvailable(port);
+    res.json(result);
+  } catch (e) {
+    slogError("[API] Errore check port:", e.message);
+    res.status(500).json({ error: e.message });
+  }
+});
+
+app.get("/v1/port/info", requireAuth, async (req, res) => {
+  try {
+    const port = parseInt(req.query.port) || 8080;
+    const info = await getPortInfo(port);
+    res.json(info);
+  } catch (e) {
+    slogError("[API] Errore get port info:", e.message);
     res.status(500).json({ error: e.message });
   }
 });

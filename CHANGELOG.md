@@ -5,6 +5,15 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.62] - 2026-12-20
+
+### Added
+- **src/port-utils.mjs**: New port conflict detection module with `checkPortAvailable()` function to test if a port is available by attempting to bind an HTTP server with configurable timeout
+- **API Endpoints**: Added `/v1/port/check` endpoint for programmatic port availability checking and `/v1/port/info` endpoint for retrieving port information about processes
+
+### Fixed
+- **src/index.mjs**: Integrated port conflict detection API endpoints with proper routing and error handling for the new port-utils module
+
 ## [0.53.61] - 2026-12-19
 
 ### Performance

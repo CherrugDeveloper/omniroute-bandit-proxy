@@ -165,8 +165,138 @@ export class DiscountedUCB1Bandit {
     }
   }
 
+  // Cache for runtime modifiable fallback models (allows API updates)
+  _runtimeFallbackModels = null;
+
   getFallbackModels() {
+    // Return runtime modifiable cache if set, otherwise from config
+    if (this._runtimeFallbackModels !== null) {
+      return [...this._runtimeFallbackModels];
+    }
     return this.getBanditConfig().fallbackModels || [];
+  }
+
+  /**
+   * Update fallback models list at runtime (API endpoint)
+   * @param {string[]} models - New fallback models array
+   * @param {boolean} persist - Whether to persist to config file (default: false)
+   * @returns {object} Result with ok status and count
+   */
+  updateFallbackModels(models, persist = false) {
+    if (!Array.isArray(models)) {
+      throw new Error('Fallback models must be an array');
+    }
+
+    // Validate model ID format (provider/model or provider/model-variant)
+    const invalidModels = models.filter(m => {
+      if (typeof m !== 'string') return true;
+      const parts = m.split('/');
+      return parts.length < 2 || parts.length > 4;
+    });
+
+    if (invalidModels.length > 0) {
+      throw new Error(`Invalid model ID format: ${invalidModels.join(', ')}`);
+    }
+
+    this._runtimeFallbackModels = [...models];
+    slogInfo(`[BANDIT] Updated fallback models at runtime: ${models.length} models`);
+
+    if (persist) {
+      return this._persistFallbackModels(models);
+    }
+
+    return { ok: true, count: models.length, persisted: false };
+  }
+
+  /**
+   * Persist fallback models to config file
+   * @param {string[]} models - Models to persist
+   * @returns {object} Result with ok status
+   */
+  _persistFallbackModels(models) {
+    try {
+      const configPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "config", "bandit.json");
+      const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
+      config.fallbackModels = models;
+      fs.writeFileSync(configPath, JSON.stringify(config, null, 2) + "\n");
+      slogInfo(`[BANDIT] Persisted fallback models to config file: ${models.length} models`);
+      return { ok: true, count: models.length, persisted: true };
+    } catch (e) {
+      slogError(`[BANDIT] Failed to persist fallback models: ${e.message}`);
+      return { ok: false, error: e.message, persisted: false };
+    }
+  }
+
+  /**
+   * Reset fallback models to config default
+   */
+  resetFallbackModels() {
+    this._runtimeFallbackModels = null;
+    slogInfo('[BANDIT] Reset fallback models to config default');
+    return { ok: true };
+  }
+
+  /**
+   * Get available fallback models sorted by UCB1 score
+   * Filters out: permanently banned, in cooldown, degraded, or missing from catalog
+   * @param {number} limit - Maximum number of models to return (default: 3)
+   * @returns {string[]} Array of available fallback model IDs
+   */
+  getFallbackChain(limit = 3) {
+    const allFallbackModels = this.getFallbackModels();
+    const now = Date.now();
+
+    // Get status info for all fallback models in a single query
+    const placeholders = allFallbackModels.map(() => '?').join(', ');
+    const modelStats = this.db.prepare(
+      `SELECT id, permanent, cooldown_until, degraded, SUM(CAST(fails AS REAL)) as total_fails
+       FROM models
+       WHERE id IN (${placeholders})
+       GROUP BY id`
+    ).all(...allFallbackModels);
+
+    // Build a map for quick lookup
+    const statsMap = new Map();
+    for (const row of modelStats) {
+      statsMap.set(row.id, row);
+    }
+
+    // Filter and rank available models
+    const availableModels = allFallbackModels.filter(modelId => {
+      const stats = statsMap.get(modelId);
+      if (!stats) {
+        // Model not in models table (never used) - check if it exists in catalog
+        const exists = this.db.prepare("SELECT 1 FROM catalog WHERE id = ?").get(modelId);
+        return !!exists;
+      }
+      if (stats.permanent === 1) return false;
+      if (stats.degraded === 1) return false;
+      if (stats.cooldown_until > now) return false;
+      return true;
+    });
+
+    if (availableModels.length === 0) {
+      return [];
+    }
+
+    // Get reward data for ranking
+    const rankPlaceholders = availableModels.map(() => '?').join(', ');
+    const rewardStats = this.db.prepare(
+      `SELECT id, N, sum_reward FROM models WHERE id IN (${rankPlaceholders})`
+    ).all(...availableModels);
+
+    // Rank by UCB1 score (average reward with exploration bonus for untested)
+    const ranked = availableModels.map(modelId => {
+      const rs = rewardStats.find(r => r.id === modelId) || { N: 0, sum_reward: 0 };
+      const N = rs.N || 0;
+      const sum_reward = rs.sum_reward || 0;
+      const avgReward = N > 0 ? sum_reward / N : 0.5; // Optimistic bonus for untested
+      const explorationBonus = N === 0 ? 0.5 : 0.1;
+      return { id: modelId, score: avgReward + explorationBonus };
+    });
+
+    ranked.sort((a, b) => b.score - a.score);
+    return ranked.slice(0, limit).map(r => r.id);
   }
 
   getPunishmentThresholds() {
