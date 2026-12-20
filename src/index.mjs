@@ -3941,10 +3941,16 @@ async function startServer() {
       slogWarn("[INIT] Prefetch fallito, continuo normalmente:", prefetchErr.message);
     }
   } catch (err) {
-    slogWarn("[INIT] Attenzione: Sincronizzazione remota fallita, utilizzo cache locale o fallback:", err.message);
+    slogError("[INIT] CRITICAL - Sincronizzazione remota fallita e non gestita:", err);
+    throw err;
   }
 
-  initRegistry();
+  try {
+    initRegistry();
+  } catch (regErr) {
+    slogError("[INIT] CRITICAL - initRegistry fallito:", regErr);
+    throw regErr;
+  }
   
   // SO_REUSEPORT deve essere impostato PRIMA del bind, non dopo
   // Usa listen con opzioni oggetto per abilitare reusePort al momento del bind
@@ -3974,7 +3980,7 @@ async function startServer() {
     server.listen({
       port: PORT,
       host: "127.0.0.1",
-      reusePort: true
+      reusePort: false
     }, () => {
       slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
       slogInfo(`[PROXY] PID: ${process.pid} | Timestamp: ${new Date().toISOString()}`);

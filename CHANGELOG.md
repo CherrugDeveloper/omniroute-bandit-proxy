@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.65] - 2026-12-20
+
+### Fixed
+- **src/index.mjs**: Migliorata robustezza all'avvio rendendo fatali gli errori di sincronizzazione remota e proteggendo `initRegistry()` con try/catch.
+- **src/index.mjs**: Impostato `reusePort: false` nella configurazione del server per evitare conflitti di porta durante il bind.
+
 ## [0.53.64] - 2026-12-20
 
 ### Fixed
