@@ -1802,7 +1802,7 @@ export class DiscountedUCB1Bandit {
               
               // Determine if this is a critical failure for group punishment
               // Transient errors AND flag-provider reasons should NOT trigger group punishment to avoid cascade bans
-              const isGroupFailure = c.reason && !/key-limit-exceeded|rate-limit|timeout|upstream-error|queue-timeout|high-demand|stream-error|tpm-exceeded|server-error|classification-fallback|transient-400-error|transient-404|auth-expired|provider-misconfigured|quota-exhausted|access-denied|provider-blocked/.test(c.reason);
+              const isGroupFailure = c.reason && !/key-limit-exceeded|rate-limit|timeout|upstream-error|queue-timeout|high-demand|stream-error|tpm-exceeded|server-error|classification-fallback|transient-400-error|transient-404|auth-expired|provider-misconfigured|quota-exhausted|access-denied|provider-blocked|connection-refused|dns-resolution-failed|connection-reset|network-unreachable|host-down|internal-server-error|insufficient-storage|gateway-timeout|extended-timeout|unexpected-error|network-fetch-error|model-not-found/.test(c.reason);
               
               // Only increment group failure counter for critical failures
               if (isGroupFailure) {

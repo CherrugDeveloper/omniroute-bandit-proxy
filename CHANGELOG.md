@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.63] - 2026-12-20
+
+### Fixed
+- **src/bandit.mjs**: Updated `isGroupFailure` regex to exclude transient network errors (`connection-refused`, `dns-resolution-failed`, `connection-reset`, `network-unreachable`, `host-down`, `internal-server-error`, `insufficient-storage`, `gateway-timeout`, `extended-timeout`, `unexpected-error`, `network-fetch-error`, `model-not-found`) from the group punishment system, preventing cascading bans caused by infrastructure hiccups.
+
 ## [0.53.62] - 2026-12-20
 
 ### Added
