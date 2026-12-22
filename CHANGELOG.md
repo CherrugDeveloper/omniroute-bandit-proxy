@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.67] - 2026-12-22
+
+### Fixed
+- **config/bandit.json**: Fixed error classification order - moved `502|503|504` upstream-error pattern before `fetch failed` network-fetch-error pattern to ensure proper 5-minute cooldown for gateway errors instead of 1-minute cooldown for network errors when both patterns match in error messages.
+
 ## [0.53.66] - 2026-12-20
 
 ### Fixed
