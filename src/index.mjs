@@ -16,9 +16,37 @@ import { createThrottledLogger, isLowValueNoise, buildDenylistRegex, isCorsDebug
 import fs from "node:fs";
 import * as WebSocket from "ws";
 import { createPunishmentEvents, formatEventPayload, initializeEventBuffer, getEventCount } from "./events.mjs";
+import { getStatsAggregator } from "./stats-aggregator.mjs";
 import { initializePrefetch } from "./model-prefetch.mjs";
 import { checkPortAvailable, getPortInfo } from "./port-utils.mjs";
 EventEmitter.defaultMaxListeners = 50;
+
+// Unhandled rejection handler for diagnostic purposes
+process.on('unhandledRejection', (reason, promise) => {
+  const ts = new Date().toISOString();
+  try {
+    slogError(`[${ts}] [FATAL] Unhandled Rejection:`, reason?.message || reason);
+    slogError(`[${ts}] [FATAL] Stack:`, reason?.stack);
+  } catch (logErr) {
+    console.error(`[${ts}] [FATAL] Unhandled Rejection:`, reason?.message || reason);
+    console.error(`[${ts}] [FATAL] Stack:`, reason?.stack);
+    console.error(`[${ts}] [FATAL] Logger error:`, logErr?.message || logErr);
+  }
+});
+
+// Aggiungi handler globale per Eccezioni non catturate, se non già presente
+process.on('uncaughtException', (error) => {
+  const ts = new Date().toISOString();
+  try {
+    slogError(`[${ts}] [FATAL] Uncaught Exception:`, error?.message || error);
+    slogError(`[${ts}] [FATAL] Stack:`, error?.stack);
+  } catch (logErr) {
+    console.error(`[${ts}] [FATAL] Uncaught Exception:`, error?.message || error);
+    console.error(`[${ts}] [FATAL] Stack:`, error?.stack);
+    console.error(`[${ts}] [FATAL] Logger error:`, logErr?.message || logErr);
+  }
+  // Non chiudiamo qui per evitare crash, lasciamo che il processo continui o gestisca l'errore
+});
 
 // Pre-compiled regex patterns for static fallback model filtering
 // Used in fallback loop to efficiently filter out non-viable fallback models
@@ -585,10 +613,19 @@ app.use((req, res, next) => {
 // API routes must be registered before static middleware to avoid 404s for /v1/* paths
 // Static files served after API routes
 
-const bandit = new DiscountedUCB1Bandit();
+let bandit;
+let banditInitialized = false;
 
-// Wire ring buffer persistence: load recent punishment events from DB into memory on startup
-initializeEventBuffer(bandit);
+try {
+  bandit = new DiscountedUCB1Bandit();
+  banditInitialized = true;
+  // Wire ring buffer persistence: load recent punishment events from DB into memory on startup
+  initializeEventBuffer(bandit);
+} catch (err) {
+  slogError("[FATAL] Impossibile inizializzare Bandit:", err);
+  // Non possiamo chiudere bandit se non è stato creato
+  process.exit(1);
+}
 
 // Initialize runtime denylist from LOG_BUFFER_DENYLIST env var (overrides DEFAULT_DENYLIST_REGEX)
 initDenylistFromEnv();
@@ -1147,6 +1184,19 @@ console.warn = (...args) => {
   originalWarn(...args);
   if (!isLowValueNoise(message, logBufferDenylistRegex)) pushLog("WARN: " + message);
 };
+
+process.on("uncaughtException", (error) => {
+  const crashCount = (global.__uncaughtExceptionCount || 0) + 1;
+  global.__uncaughtExceptionCount = crashCount;
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}]`, error?.message);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Stack:`, error?.stack);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Name:`, error?.name);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Code:`, error?.code);
+  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Timestamp:`, new Date().toISOString());
+  // Non terminare il processo: un errore in una singola richiesta non deve uccidere l'intero proxy.
+  // L'errore viene loggato e il server continua a funzionare.
+  // Se si tratta di un errore critico (es. EADDRINUSE), il server.on("error") gestirà l'uscita.
+});
 
 // ========================================
 // MIDDLEWARE
@@ -3854,18 +3904,6 @@ process.on("unhandledRejection", (reason) => {
   setTimeout(() => { unhandledRejectionCount = 0; }, 60000).unref();
 });
 
-process.on("uncaughtException", (error) => {
-  const crashCount = (global.__uncaughtExceptionCount || 0) + 1;
-  global.__uncaughtExceptionCount = crashCount;
-  slogError(`[UNCAUGHT EXCEPTION #${crashCount}]`, error?.message);
-  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Stack:`, error?.stack);
-  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Name:`, error?.name);
-  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Code:`, error?.code);
-  slogError(`[UNCAUGHT EXCEPTION #${crashCount}] Timestamp:`, new Date().toISOString());
-  // Non terminare il processo: un errore in una singola richiesta non deve uccidere l'intero proxy.
-  // L'errore viene loggato e il server continua a funzionare.
-  // Se si tratta di un errore critico (es. EADDRINUSE), il server.on("error") gestirà l'uscita.
-});
 
 process.on("SIGTERM", () => {
   healthChecker.stop();
@@ -3929,48 +3967,33 @@ process.on("SIGINT", () => {
 
 async function startServer() {
   slogInfo(`[STARTUP] startServer() invocato | PID=${process.pid} | Timestamp=${new Date().toISOString()}`);
-  try {
-    slogInfo("[INIT] Sincronizzazione modelli in corso...");
-    await bandit.fetchAndSyncModels();
-    slogInfo("[INIT] Modelli sincronizzati con successo");
-    
-    // Inizializza prefetch dei modelli popolari
-    try {
-      await initializePrefetch(bandit);
-    } catch (prefetchErr) {
-      slogWarn("[INIT] Prefetch fallito, continuo normalmente:", prefetchErr.message);
-    }
-  } catch (err) {
-    slogError("[INIT] Sincronizzazione remota fallita (continuo con catalog locale):", err);
-    // Non considerare questo un errore fatale: il server deve continuare a funzionare
-    // anche se la sincronizzazione con il catalog remoto fallisce temporaneamente
-  }
 
+  // Inizializza il registry (necessario per il proxy)
+  slogInfo(`[STARTUP] Step 2/10: initRegistry()`);
   try {
     initRegistry();
+    slogInfo(`[STARTUP] ✓ initRegistry() completato`);
   } catch (regErr) {
-    slogError("[INIT] CRITICAL - initRegistry fallito:", regErr.message);
-    // Init registry è critico ma gestiamo l'errore per evitare crash inutili
-    // Se fallisce durante l'avvio, registrareamo warning e continuiamo
+    slogError(`[STARTUP] ✗ initRegistry() fallito:`, regErr.message);
   }
   
   // SO_REUSEPORT deve essere impostato PRIMA del bind, non dopo
   // Usa listen con opzioni oggetto per abilitare reusePort al momento del bind
   server = http.createServer(app);
+  slogInfo(`[STARTUP] Step 3/10: HTTP server creato`);
 
   let serverCrashCount = 0;
   server.on("error", (err) => {
     serverCrashCount++;
-    slogError(`[SERVER ERROR #${serverCrashCount}] code=${err.code} message=${err.message} port=${PORT} host=127.0.0.1`);
-    slogError(`[SERVER ERROR #${serverCrashCount}] Stack:`, err?.stack);
+    slogError(`[STARTUP][SERVER_ERROR #${serverCrashCount}] code=${err.code} message=${err.message} port=${PORT} host=127.0.0.1`);
     if (err.code === "EADDRINUSE") {
-      slogError(`[FATAL #${serverCrashCount}] Porta ${PORT} già in uso. Un'altra istanza è probabilmente ancora attiva.`);
+      slogError(`[STARTUP][FATAL #${serverCrashCount}] Porta ${PORT} già in uso. Un'altra istanza è probabilmente ancora attiva.`);
       process.exit(1);
     } else {
       // Non chiudere il processo per errori non critici: un singolo errore non deve uccidere il proxy.
       // Se gli errori sono troppi (>5 in breve tempo), allora c'è un bug serio → crash pulito.
       if (serverCrashCount > 5) {
-        slogError(`[FATAL #${serverCrashCount}] Troppi errori server, disabilito ulteriore gestione per evitare crash loop`);
+        slogError(`[STARTUP][FATAL #${serverCrashCount}] Troppi errori server, disabilito ulteriore gestione per evitare crash loop`);
         process.exit(1);
       }
       // Reset contatore dopo 30s senza errori
@@ -3978,31 +4001,41 @@ async function startServer() {
     }
   });
 
+  slogInfo(`[STARTUP] Step 4/10: Prima di server.listen() su 127.0.0.1:${PORT}`);
   await new Promise((resolve, reject) => {
     server.listen({
       port: PORT,
       host: "127.0.0.1",
       reusePort: false
     }, () => {
-      slogInfo(`[PROXY] ✓ Server avviato su http://127.0.0.1:${PORT}`);
-      slogInfo(`[PROXY] PID: ${process.pid} | Timestamp: ${new Date().toISOString()}`);
+      slogInfo(`[STARTUP] ✓ Step 5/10: server.listen() completato`);
       resolve();
     });
-    server.on("error", reject);
+    server.on("error", (err) => {
+      slogError(`[STARTUP] ✗ server.listen() fallito:`, err.message, err.code);
+      reject(err);
+    });
   });
+  slogInfo(`[STARTUP] Step 6/10: Dopo server.listen(), inizializzo event buffer`);
 
   // Initialize event buffer from database (for dashboard display)
+  slogInfo(`[STARTUP] Step 7/10: initializeEventBuffer(bandit)`);
   initializeEventBuffer(bandit);
-  slogInfo(`[EVENTS] Event buffer initialized with ${getEventCount()} events from database`);
+  slogInfo(`[STARTUP] ✓ Event buffer initialized with ${getEventCount()} events from database`);
 
   // Initialize WebSocket server for real-time script output streaming and punishment events
+  slogInfo(`[STARTUP] Step 8/10: Inizializzo WebSocket server`);
   wss = new WebSocket.WebSocketServer({ noServer: true });
+  slogInfo(`[STARTUP] Step 9/10: WebSocket server inizializzato, creo punishment events`);
 
   // Set up punishment event emitter to broadcast to dashboard clients
   const punishmentEvents = createPunishmentEvents();
 
   // Initialize stats aggregator singleton
+  slogInfo(`[STARTUP] Step 9.5/10: Inizializzo stats aggregator`);
   statsAggregator = getStatsAggregator();
+  slogInfo(`[STARTUP] Step 10/10: Configuro WebSocket connection handler`);
+  slogInfo(`[STARTUP] Step 10/10: Configuro WebSocket connection handler`);
   const punishmentEventClients = new Set();
 
   punishmentEvents.on('event', (event) => {
@@ -4016,6 +4049,7 @@ async function startServer() {
     statsAggregator._processEvent(event);
   });
 
+  slogInfo(`[STARTUP] Configuro handler WebSocket connection`);
   wss.on("connection", (ws, req) => {
     const path = req.url || '';
 
@@ -4084,8 +4118,10 @@ async function startServer() {
   }
 
   // Health check parte DOPO che il server è in ascolto
+  slogInfo("[STARTUP] Inizializzazione Health Checker...");
   if (String(process.env.HEALTH_CHECK_ENABLED || "true").toLowerCase() === "true") {
     healthChecker.start();
+    slogInfo("[STARTUP] Health Checker avviato");
   } else {
     slogInfo("[HEALTH] Health check disabilitato (HEALTH_CHECK_ENABLED=false)");
   }
@@ -4107,7 +4143,9 @@ async function startServer() {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url))) {
   startServer().catch(err => {
     slogError("[FATAL] Impossibile avviare server:", err);
-    bandit.close();
+    if (banditInitialized && bandit && typeof bandit.close === 'function') {
+      bandit.close();
+    }
     process.exit(1);
   });
 }

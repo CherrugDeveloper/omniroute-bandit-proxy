@@ -34,9 +34,12 @@ let saveDiscoveredTimer = null;
 
 // ─── Init ───────────────────────────────────────────────────────────────────
 export function initRegistry() {
+  slogInfo("[DEBUG] initRegistry() START - REGISTRY_PATH=" + REGISTRY_PATH);
   try {
     const raw = fs.readFileSync(REGISTRY_PATH, 'utf8');
+    slogInfo("[DEBUG] initRegistry() file letto, lunghezza=" + raw.length);
     const parsed = JSON.parse(raw);
+    slogInfo("[DEBUG] initRegistry() JSON parsato");
     registry.modes = parsed.modes || [];
     registry.compiled = registry.modes.map(m => ({
       ...m,
@@ -48,9 +51,12 @@ export function initRegistry() {
     registry = { modes: [], compiled: [] };
   }
 
+  slogInfo("[DEBUG] initRegistry() caricamento signatures da " + SIGNATURES_PATH);
   signatures = loadJson(SIGNATURES_PATH) || {};
+  slogInfo("[DEBUG] initRegistry() caricamento discovered da " + DISCOVERED_PATH);
   discovered = loadJson(DISCOVERED_PATH) || {};
   slogInfo(`[MODES] Signatures: ${Object.keys(signatures).length} | Discovered: ${Object.keys(discovered).length}`);
+  slogInfo("[DEBUG] initRegistry() END");
 }
 function loadJson(p) {
   try { return JSON.parse(fs.readFileSync(p, 'utf8')); }

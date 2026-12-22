@@ -8,6 +8,7 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 ## [0.53.66] - 2026-12-20
 
 ### Fixed
+- **src/index.mjs**: Fixed critical startup crash caused by missing `getStatsAggregator` import - the daemon was terminating immediately after startup with `ReferenceError: getStatsAggregator is not defined`
 - **src/index.mjs**: Migliorata la resilienza all'avvio: sostituito `throw err` con `slogError()` in `fetchAndSyncModels()` e aggiunto try/catch attorno a `initRegistry()` per evitare crash del server in caso di fallimento della sincronizzazione remota.
 
 ## [0.53.65] - 2026-12-20

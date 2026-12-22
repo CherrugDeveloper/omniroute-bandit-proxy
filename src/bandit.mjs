@@ -1172,9 +1172,8 @@ export class DiscountedUCB1Bandit {
   }
 
   async fetchAndSyncModels() {
-   console.log("DEBUG: enter fetchAndSyncModels()");
-   slogInfo("[BANDIT] fetchAndSyncModels avviato...");
-   const apiKey = process.env.OMNIROUTE_API_KEY || "";
+    slogInfo("[BANDIT] fetchAndSyncModels avviato...");
+    const apiKey = process.env.OMNIROUTE_API_KEY || "";
     const baseUrl = sanitizeBaseUrl(process.env.OMNIROUTE_BASE_URL, "https://router.omniroute.ai/v1");
     const modelsUrl = buildEndpointUrl(baseUrl, "/models");
 
@@ -1186,49 +1185,45 @@ export class DiscountedUCB1Bandit {
     
     try {
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 30000);
+        const timeoutMs = 30000; // Ripristinato a 30s per evitare timeout prematuri all'avvio
+        const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
 
         let res;
-      try {
-        console.log("DEBUG: before fetch", modelsUrl);
-        res = await fetch(modelsUrl, { headers, signal: controller.signal });
-        console.log("DEBUG: after fetch, ok:", res.ok);
-      } catch (fetchErr) {
+        try {
+            res = await fetch(modelsUrl, { headers, signal: controller.signal });
+        } catch (fetchErr) {
+            clearTimeout(timeoutId);
+            slogWarn(`[BANDIT] Fetch remota fallita (${fetchErr.message}), procedo al fallback...`);
+            throw fetchErr; // Rilancia per gestire nel catch esterno
+        }
         clearTimeout(timeoutId);
-        console.log("DEBUG: fetch catch:", fetchErr.message);
-        throw new Error(`Connessione fallita o timeout (${fetchErr.message})`);
-      }
-      clearTimeout(timeoutId);
 
-      if (!res.ok) {
-        throw new Error(`HTTP ${res.status}: Impossibile recuperare i modelli da OmniRoute`);
-      }
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+        }
 
-      const data = await res.json();
-      modelList = data.data || data.models || data;
+        const data = await res.json();
+        modelList = data.data || data.models || data;
 
-      if (!Array.isArray(modelList)) {
-        throw new Error("Response malformato: data.data non è array");
-      }
-      slogInfo(`[BANDIT] Modelli remoti recuperati con successo: ${modelList.length} modelli.`);
+        if (!Array.isArray(modelList)) {
+            throw new Error("Response malformato: data.data non è array");
+        }
+        slogInfo(`[BANDIT] Modelli remoti recuperati con successo: ${modelList.length} modelli.`);
     } catch (err) {
       // Network/fetch error - fall back to cache or configuration fallback models
-      console.log("DEBUG: outer fetch catch:", err.message);
-      slogWarn("[BANDIT] Attenzione: Impossibile sincronizzare i modelli da remoto:", { error: err.message });
+      slogWarn("[BANDIT] Impossibile sincronizzare i modelli da remoto, uso fallback:", err?.message || "timeout");
       try {
-        console.log("DEBUG: checking db catalog cache");
-        const cachedCount = this.db.prepare("SELECT COUNT(*) as count FROM catalog").get().count;
-        console.log("DEBUG: cachedCount =", cachedCount);
+        const cachedCount = this.db.prepare("SELECT COUNT(*) as count FROM catalog").get()?.count || 0;
         if (cachedCount > 0) {
-          slogInfo(`[BANDIT] Utilizzo della cache locale: ${cachedCount} modelli trovati nel catalogo SQLite.`);
+          slogInfo(`[BANDIT] Utilizzo della cache locale: ${cachedCount} modelli nel catalogo SQLite.`);
           return;
         }
       } catch (dbErr) {
-        console.log("DEBUG: dbErr =", dbErr.message);
         slogWarn("[BANDIT] Tabella catalog non ancora disponibile:", dbErr.message);
       }
 
-      slogWarn("[BANDIT] Attenzione: Nessun modello in cache nel database SQLite. Tentativo di caricamento fallback da configurazione...");
+      // Fallback: carica modelli dal file di configurazione
+      slogWarn("[BANDIT] Nessun modello in cache, caricamento fallback da configurazione...");
       try {
         const configPath = path.join(path.dirname(fileURLToPath(import.meta.url)), "../config/bandit.json");
         const configRaw = fs.readFileSync(configPath, "utf8");
@@ -1236,12 +1231,14 @@ export class DiscountedUCB1Bandit {
         if (Array.isArray(configParsed.fallbackModels) && configParsed.fallbackModels.length > 0) {
           modelList = configParsed.fallbackModels;
           fallbackUsed = true;
-          slogInfo(`[BANDIT] Caricamento di ${modelList.length} modelli di fallback da configurazione per avvio offline.`);
+          slogInfo(`[BANDIT] Caricamento ${modelList.length} modelli di fallback per avvio offline.`);
         } else {
+          slogWarn("[BANDIT] Nessun fallback model disponibile, continuo con catalog vuoto.");
           return;
         }
       } catch (fallbackErr) {
         slogError("[BANDIT] Impossibile caricare i modelli di fallback:", fallbackErr.message);
+        slogWarn("[BANDIT] Continuo con catalog vuoto per permettere l'avvio.");
         return;
       }
     }
