@@ -5,6 +5,12 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.68] - 2026-12-25
+
+### Fixed
+- **src/provider-quota.mjs**: Added `_ensureProviderQuota()` method to properly initialize provider quota limits in the `provider_history` table when a provider is first registered or has zero limits. This fixes the issue where providers showed `free_RPM=0` and `free_RPD=0` in the monitoring dashboard.
+- **src/bandit.mjs**: Added call to `this.quota._ensureProviderQuota(provider)` in the provider initialization flow (line 1117) to ensure quota limits are populated from `config/provider-limits.json` when providers are accepted for the first time in the database.
+
 ## [0.53.67] - 2026-12-22
 
 ### Fixed

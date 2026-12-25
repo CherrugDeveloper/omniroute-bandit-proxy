@@ -131,7 +131,7 @@ class ProviderQuota {
 
     _rollWindows(provider, isPaid) {
         const now = Date.now();
-        const group = isPaid ? 'paid' : 'free';
+        const group = isPaid ? 'free' : 'paid';
         const minuteCol = `calls_last_minute_${group}`;
         const startedCol = `calls_minute_started_${group}`;
         const todayCol = `calls_today_${group}`;
@@ -181,6 +181,90 @@ class ProviderQuota {
         }
     }
 
+    /**
+     * Ensures provider exists in provider_history with proper quota limits initialized.
+     * If provider has rpm_limit=0 and there are configured limits, populates them.
+     * @param {string} provider - Provider ID
+     */
+    _ensureProviderQuota(provider) {
+        const providerLimit = this.providerLimits[provider];
+        const now = Date.now();
+        const quotaDay = this._getQuotaDay(now);
+        
+        const cols = this._getTableSchema();
+        const hasGroupCols = cols.some(c => c.name === 'calls_last_minute_free');
+        
+        // Check if provider exists
+        const existingRow = this.db.prepare(
+            `SELECT rpm_limit, rpd_limit FROM provider_history WHERE provider = ?`
+        ).get(provider);
+        
+        if (!existingRow) {
+            // Provider doesn't exist - insert with limits
+            if (hasGroupCols && providerLimit) {
+                const groupLimits = providerLimit.groups && providerLimit.groups.free ? providerLimit.groups.free : providerLimit;
+                const paidGroupLimits = providerLimit.groups && providerLimit.groups.paid ? providerLimit.groups.paid : providerLimit;
+                const freeRpm = groupLimits.rpm || 0;
+                const freeRpd = groupLimits.rpd || 0;
+                const paidRpm = paidGroupLimits.rpm || 0;
+                const paidRpd = paidGroupLimits.rpd || 0;
+                
+                this.db.prepare(
+                    `INSERT INTO provider_history
+                     (provider, fails, cooldown_until, pointer, permanent, rpm_limit, rpd_limit,
+                      calls_last_minute_free, calls_minute_started_free, calls_today_free, calls_today_date_free,
+                      calls_last_minute_paid, calls_minute_started_paid, calls_today_paid, calls_today_date_paid,
+                      quota_resets_at_free, quota_resets_at_paid)
+                     VALUES (?, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                ).run(provider, freeRpm, freeRpd, 0, now, 0, quotaDay, 0, now, 0, quotaDay,
+                      0, now, 0, quotaDay, 0, 0);
+            } else if (providerLimit) {
+                // Legacy schema without group columns
+                this.db.prepare(
+                    `INSERT INTO provider_history (provider, fails, cooldown_until, pointer, permanent, rpm_limit, rpd_limit, calls_last_minute, calls_today, calls_minute_started, calls_today_date)
+                     VALUES (?, 0, 0, 0, 0, ?, ?, 1, 1, ?, ?)`
+                ).run(provider, providerLimit.rpm || 0, providerLimit.rpd || 0, now, quotaDay);
+            } else {
+                // No config - insert with zeros
+                this.db.prepare(
+                    `INSERT OR IGNORE INTO provider_history (provider, fails, cooldown_until, pointer, permanent, rpm_limit, rpd_limit) VALUES (?, 0, 0, 0, 0, 0, 0)`
+                ).run(provider);
+            }
+        } else if (existingRow.rpm_limit === 0 && providerLimit) {
+            // Provider exists but has zero limits - update with configured limits
+            if (hasGroupCols) {
+                const groupLimits = providerLimit.groups && providerLimit.groups.free ? providerLimit.groups.free : providerLimit;
+                const paidGroupLimits = providerLimit.groups && providerLimit.groups.paid ? providerLimit.groups.paid : providerLimit;
+                const paidRpm = paidGroupLimits.rpm || 0;
+                const paidRpd = paidGroupLimits.rpd || 0;
+                
+                // Set calls to 0 so they'll be incremented on next call
+                this.db.prepare(
+                    `UPDATE provider_history SET
+                        rpm_limit = ?, rpd_limit = ?,
+                        calls_last_minute_free = 0, calls_minute_started_free = ?, calls_today_free = 0, calls_today_date_free = ?,
+                        calls_last_minute_paid = 0, calls_minute_started_paid = ?, calls_today_paid = 0, calls_today_date_paid = ?,
+                        quota_resets_at_free = ?, quota_resets_at_paid = ?
+                     WHERE provider = ?`
+                ).run(
+                    groupLimits.rpm || 0, groupLimits.rpd || 0,
+                    now, quotaDay,
+                    now, quotaDay, paidRpm, paidRpd,
+                    now, 0,
+                    provider
+                );
+            } else {
+                // Legacy schema
+                this.db.prepare(
+                    `UPDATE provider_history SET
+                        rpm_limit = ?, rpd_limit = ?,
+                        calls_last_minute = 0, calls_today = 0
+                     WHERE provider = ?`
+                ).run(providerLimit.rpm || 0, providerLimit.rpd || 0, provider);
+            }
+        }
+    }
+
     canCall(provider, isPaid = false) {
         if (this._closing) return true;
         const cacheKey = `${provider}-${isPaid}`;
@@ -191,6 +275,9 @@ class ProviderQuota {
                 return cached.result;
             }
         }
+
+        // Ensure provider exists with quota limits initialized
+        this._ensureProviderQuota(provider);
 
         this._rollWindows(provider, isPaid);
 
@@ -253,9 +340,8 @@ class ProviderQuota {
         const dateCol = `calls_today_date_${group}`;
         const quotaDay = this._getQuotaDay(now);
 
-        this.db.prepare(
-            `INSERT OR IGNORE INTO provider_history (provider, fails, cooldown_until, pointer, permanent) VALUES (?, 0, 0, 0, 0)`
-        ).run(provider);
+        // Ensure provider exists with quota limits initialized
+        this._ensureProviderQuota(provider);
 
         const cols = this._getTableSchema();
         const hasGroupCols = cols.some(c => c.name === minuteCol);
@@ -321,6 +407,7 @@ class ProviderQuota {
         this.db.prepare(
             `INSERT OR IGNORE INTO provider_history (provider, fails, cooldown_until, pointer, permanent) VALUES (?, 0, 0, 0, 0)`
         ).run(provider);
+        this._ensureProviderQuota(provider);
 
         if (isPaid !== null) {
             const group = isPaid ? 'paid' : 'free';
@@ -377,7 +464,7 @@ class ProviderQuota {
                 rpdLimit: freeLimits.rpd,
                 callsLastMinute: provider?.calls_last_minute_free || 0,
                 callsToday: provider?.calls_today_free || 0,
-                quotaResetsAt: freeResets,
+                quotaResetAt: freeResets,
                 quotaReason: provider?.quota_reason_free || provider?.quota_reason || '',
                 quotaExhausted: freeResets > now
             },
@@ -386,7 +473,7 @@ class ProviderQuota {
                 rpdLimit: paidLimits.rpd,
                 callsLastMinute: provider?.calls_last_minute_paid || 0,
                 callsToday: provider?.calls_today_paid || 0,
-                quotaResetsAt: paidResets,
+                quotaResetAt: paidResets,
                 quotaReason: provider?.quota_reason_paid || provider?.quota_reason || '',
                 quotaExhausted: paidResets > now
             }
@@ -406,7 +493,7 @@ class ProviderQuota {
             const rpdLimit = providerLimit.rpd || 0;
 
             const freeLimits = providerLimit.groups && providerLimit.groups.free ? providerLimit.groups.free : { rpm: rpmLimit, rpd: rpdLimit };
-            const paidLimits = providerLimit.groups && providerLimit.groups.paid ? providerLimit.groups.paid : { rpm: rpmLimit, rpd: rpdLimit };
+            const paidLimits = providerLimit.groups && providerLimit.groups.paid ? providerLimit.groups.paid : { rpm: rpdLimit, rpd: rpdLimit };
 
             const freeResets = provider.quota_resets_at_free || provider.quota_resets_at || 0;
             const paidResets = provider.quota_resets_at_paid || provider.quota_resets_at || 0;

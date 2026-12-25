@@ -8,6 +8,20 @@
 -- models table migrations
 ALTER TABLE models ADD COLUMN needs_attention INTEGER DEFAULT 0;
 
+-- provider_history table migrations (quota limit groups support)
+ALTER TABLE provider_history ADD COLUMN calls_last_minute_free INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_minute_started_free INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_today_free INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_today_date_free TEXT DEFAULT '';
+ALTER TABLE provider_history ADD COLUMN calls_last_minute_paid INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_minute_started_paid INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_today_paid INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN calls_today_date_paid TEXT DEFAULT '';
+ALTER TABLE provider_history ADD COLUMN quota_resets_at_free INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN quota_reason_free TEXT DEFAULT '';
+ALTER TABLE provider_history ADD COLUMN quota_resets_at_paid INTEGER DEFAULT 0;
+ALTER TABLE provider_history ADD COLUMN quota_reason_paid TEXT DEFAULT '';
+
 -- models_train table migrations
 ALTER TABLE models_train ADD COLUMN fails INTEGER DEFAULT 0;
 ALTER TABLE models_train ADD COLUMN cooldown_until INTEGER DEFAULT 0;

@@ -19,6 +19,12 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Repository Hygiene**: The `.gitignore` now excludes temporary working files (`plan.md`, `src/index.mjs.new`) and diagnostic scripts, ensuring only production code and tests are tracked.
 - **Network Error Classification**: Transient patterns for `ECONNREFUSED`, DNS failures (`ENOTFOUND`), `ECONNRESET`, unreachable networks/hosts, `500`/`507` upstream errors, and a fuzzy keyword fallback in `_classifyError()` with status-aware cooldowns (4xx → 30s, 5xx/network → 60s); every classified error is recorded in `punishment_events`, and fallback classifications never count toward the 5-strike ban.
 
+### v0.53.68 - 2026-12-25
+
+#### Fixed
+- **src/provider-quota.mjs**: Added `_ensureProviderQuota()` method to properly initialize provider quota limits in the `provider_history` table when a provider is first registered or has zero limits. This fixes the issue where providers showed `free_RPM=0` and `free_RPD=0` in the monitoring dashboard.
+- **src/bandit.mjs**: Added call to `this.quota._ensureProviderQuota(provider)` in the provider initialization flow (line 1117) to ensure quota limits are populated from `config/provider-limits.json` when providers are accepted for the first time in the database.
+
 ### v0.53.66 - 2026-12-20
 
 #### Fixed

@@ -1114,6 +1114,7 @@ export class DiscountedUCB1Bandit {
       `INSERT OR IGNORE INTO provider_history (provider, fails, cooldown_until, pointer, permanent)
        VALUES (?, 0, 0, 0, 0)`
     ).run(provider);
+    this.quota._ensureProviderQuota(provider);
 
     this.db.prepare(
       `INSERT INTO models (id, provider, last_used_index)
