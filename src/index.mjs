@@ -1695,7 +1695,7 @@ app.get("/v1/models", requireAuth, (req, res) => {
       }
     }
 
-    res.json({ models });
+    res.json({ data: models });
   } catch (e) {
     slogError("[API] Errore /v1/models:", e.message);
     res.status(500).json({ error: e.message });
