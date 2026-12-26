@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.69] - 2026-12-26
+
+### Fixed
+- **src/index.mjs**: Added `resetTrainingStatus()` and `resetTopModel()` calls to the `/v1/reset/history` endpoint so a complete stats and logs reset also clears training status and top model statistics
+
 ## [0.53.68] - 2026-12-25
 
 ### Fixed

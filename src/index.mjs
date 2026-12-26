@@ -2065,7 +2065,10 @@ app.post("/v1/reset/history", requireAuth, async (req, res) => {
     // Sync catalog from OmniRoute to ensure models are correctly recognized
     await bandit.resetUnifiedHistory();
     recentRequests.clear();
-    res.json({ ok: true });
+    // Additional resets requested for complete stats/logs reset
+    await bandit.resetTrainingStatus();
+    bandit.resetTopModel();
+    res.json({ ok: true, training_reset: true, top_model_reset: true });
   } catch (e) {
     slogError("[API] Errore reset history:", e.message);
     res.status(500).json({ error: e.message });
