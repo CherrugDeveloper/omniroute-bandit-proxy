@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.70] - 2026-12-27
+
+### Fixed
+- **public/dashboard.html**: Fixed missing Service Worker unregister call in `reloadAfterRestart()` that caused connection issues after "Restart & Refresh" quick action. Added proper Service Worker cleanup before hard reload to prevent cached responses from interfering with backend restarts.
+
 ## [0.53.69] - 2026-12-26
 
 ### Fixed
