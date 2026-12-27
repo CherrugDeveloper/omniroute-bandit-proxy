@@ -20,6 +20,11 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Network Error Classification**: Transient patterns for `ECONNREFUSED`, DNS failures (`ENOTFOUND`), `ECONNRESET`, unreachable networks/hosts, `500`/`507` upstream errors, and a fuzzy keyword fallback in `_classifyError()` with status-aware cooldowns (4xx → 30s, 5xx/network → 60s); every classified error is recorded in `punishment_events`, and fallback classifications never count toward the 5-strike ban.
 - **Dashboard Restart & Refresh**: The "Restart & Refresh" quick action now unregisters the Service Worker (in standalone PWA mode) and performs a forced hard reload after a restart, preventing cached responses from interfering with backend connectivity.
 
+### v0.53.71 - 2026-12-27
+
+#### Fixed
+- **config/bandit.json**: Broadened the `fetch failed` transient pattern to `fetch failed|network-fetch-error|Failed to fetch|TypeError:.*failed to fetch|fetch failed.*network` so network fetch errors (e.g. "Failed to fetch", "TypeError: fetch failed", "network-fetch-error") are consistently classified as `cooldown-model` (TRANSIENT, 60s) with reason `network-fetch-error` instead of falling through to generic fallback classification. These transient reasons are excluded from group punishment via `isGroupFailure`, so infrastructure hiccups no longer trigger cooldown cascades across model/provider pools.
+
 ### v0.53.70 - 2026-12-27
 
 #### Fixed

@@ -5,6 +5,11 @@ This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 ## Version History
 
+## [0.53.71] - 2026-12-27
+
+### Fixed
+- **config/bandit.json**: Broadened the `fetch failed` transient pattern to `fetch failed|network-fetch-error|Failed to fetch|TypeError:.*failed to fetch|fetch failed.*network` so network fetch errors (e.g. "Failed to fetch", "TypeError: fetch failed", "network-fetch-error") are consistently classified as `cooldown-model` (TRANSIENT, 60s) with reason `network-fetch-error` instead of falling through to generic fallback classification. These transient reasons are excluded from group punishment via `isGroupFailure`, so infrastructure hiccups no longer trigger cooldown cascades across model/provider pools.
+
 ## [0.53.70] - 2026-12-27
 
 ### Fixed
