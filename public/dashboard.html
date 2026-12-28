@@ -2675,7 +2675,11 @@
                     }
                     
                     try {
-                        const args = arg ? [arg] : [];
+                        let args = arg ? [arg] : [];
+                        // Pass --no-refresh to restart-safe.sh for restart scripts
+                        if (isRestart && !args.includes('--no-refresh')) {
+                            args = [...args, '--no-refresh'];
+                        }
                         const res = await fetch('/v1/scripts/execute', {
                             method: 'POST',
                             headers: { ...authHeaders(), 'Content-Type': 'application/json' },
@@ -6764,29 +6768,29 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             return name === 'restart-safe.sh' || name.includes('restart');
         }
 
-        // Helper: wait for the service to be healthy by polling the health-check endpoint
+        // Helper: wait for the service to be ready by polling the unauthenticated readiness endpoint
         // Uses active polling instead of a fixed delay to ensure backend is ready
-        async function waitForServiceHealth(maxWaitMs = 30000, pollIntervalMs = 500) {
+        async function waitForServiceHealth(maxWaitMs = 60000, pollIntervalMs = 500) {
             const startTime = Date.now();
             const maxWait = Math.max(5000, maxWaitMs); // Minimum 5 seconds
             
-            console.log('[HealthCheck] Starting active health check, max wait:', maxWaitMs, 'ms');
+            console.log('[HealthCheck] Starting active health check, max wait:', maxWait, 'ms');
             
             while (Date.now() - startTime < maxWait) {
                 try {
-                    const res = await fetch('/v1/health-check/status', {
-                        headers: authHeaders(),
-                        signal: AbortSignal.timeout(3000)
+                    const res = await fetch('/readiness', {
+                        method: 'GET',
+                        cache: 'no-store',
+                        signal: AbortSignal.timeout(2000)
                     });
                     
                     if (res.ok) {
                         const data = await res.json();
-                        // Check if health checker is running and not in-flight
-                        if (data && data.running === true && data.inFlight === false) {
-                            console.log('[HealthCheck] Service is healthy and ready');
+                        if (data && data.ok === true) {
+                            console.log('[HealthCheck] Service is ready');
                             return true;
                         }
-                        console.log('[HealthCheck] Waiting for service to be ready (running:', data?.running, 'inFlight:', data?.inFlight, ')');
+                        console.log('[HealthCheck] Service not ready (data.ok:', data?.ok, ')');
                     } else {
                         console.log('[HealthCheck] Health endpoint returned status:', res.status);
                     }
@@ -6809,6 +6813,15 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             
             console.warn('[HealthCheck] Timeout waiting for service health, proceeding with reload');
             return false;
+        }
+        
+        // Helper: detect launch context (pwa vs browser) and log it
+        function detectLaunchContext() {
+            const isPWA = isPWAStandalone();
+            const context = isPWA ? 'pwa' : 'browser';
+            console.log('[Context] Launch context detected:', context);
+            showToast('Riavvio lanciato da ' + context.toUpperCase(), 'info');
+            return context;
         }
         
         // Helper: detect if running as PWA in standalone mode
@@ -6847,47 +6860,32 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             return false;
         }
 
-        // Uses active health check with retry logic to ensure backend is ready before F5 reload
+        // Uses active health check (readiness probe) to ensure backend is ready before reload
         // For PWA in standalone mode, unregisters service worker first for clean restart
         async function reloadAfterRestart(scriptName) {
             console.log('[Restart] Script', scriptName, 'completed — scheduling browser reload');
             showToast('🔄 Riavvio completato, verifico lo stato del servizio...', 'success');
             
-            let healthOk = false;
-            let lastError = null;
+            // Mark restart as in progress before any reload
+            isRestartInProgress = true;
             
-            // Retry health check up to 3 times with increasing delays
-            for (let attempt = 1; attempt <= 3; attempt++) {
-                try {
-                    console.log(`[Restart] Health check attempt ${attempt}/3`);
-                    await waitForServiceHealth(30000, 500);
-                    healthOk = true;
-                    console.log('[Restart] Service health check complete');
-                    break;
-                } catch (e) {
-                    lastError = e.message;
-                    console.error(`[Restart] Health check attempt ${attempt} failed:`, e.message);
-                    if (attempt < 3) {
-                        const delay = attempt * 2000; // 2s, 4s
-                        console.log(`[Restart] Retrying in ${delay}ms...`);
-                        await new Promise(r => setTimeout(r, delay));
-                    }
-                }
-            }
+            let healthOk = false;
+            
+            // Single health check: wait up to 60s (default) for the service readiness
+            healthOk = await waitForServiceHealth(60000, 500);
             
             if (healthOk) {
                 showToast('✅ Servizio pronto, ricarica pagina...', 'success');
             } else {
-                console.error('[Restart] All health check attempts failed:', lastError);
                 showToast('⚠️ Health check fallito, ricarica forzata...', 'warning');
             }
             
             // Additional delay for WebSocket connection re-establishment and any pending operations
-            const isStandalone = isPWAStandalone();
-            console.log('[Restart] Final reload in 1 second, isPWAStandalone:', isStandalone);
+            const isPWA = detectLaunchContext() === 'pwa';
+            console.log('[Restart] Final reload in 2 seconds, isPWAStandalone:', isPWA);
             
             // Unregister service worker for clean PWA restart to avoid cached responses
-            if (isStandalone) {
+            if (isPWA) {
                 try {
                     console.log('[Restart] Attempting to unregister service worker before reload...');
                     await unregisterServiceWorker();
@@ -6899,10 +6897,15 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             
             setTimeout(async () => {
                 console.log('[Restart] Executing hard reload...');
-                // Force a hard reload by using href assignment instead of location.reload()
-                // This bypasses any cached responses and ensures fresh connection
-                window.location.href = window.location.href;
-            }, 1000);
+                // Reload respecting the launch context:
+                // - PWA: plain reload (service worker already unregistered)
+                // - browser: single strategy with cache-busting query to bypass HTTP cache
+                if (isPWA) {
+                    window.location.reload();
+                } else {
+                    window.location.replace(window.location.pathname + '?r=' + Date.now());
+                }
+            }, 2000);
         }
 
         function renderScripts() {
@@ -6981,6 +6984,10 @@ document.getElementById('reset-unified-btn')?.addEventListener('click', async ()
             }
             
             try {
+                // Pass --no-refresh to restart-safe.sh for restart scripts
+                if (isRestart && !args.includes('--no-refresh')) {
+                    args = [...args, '--no-refresh'];
+                }
                 const res = await fetch('/v1/scripts/execute', {
                     method: 'POST',
                     headers: { ...authHeaders(), 'Content-Type': 'application/json' },

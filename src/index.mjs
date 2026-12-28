@@ -1226,6 +1226,8 @@ app.use((req, res, next) => {
 // ROUTES
 // ========================================
 
+app.get("/readiness", (req, res) => res.json({ ok: true }));
+
 app.get("/", (req, res) => {
   const query = req.url.includes("?") ? req.url.slice(req.url.indexOf("?")) : "";
   res.redirect("/dashboard" + query);

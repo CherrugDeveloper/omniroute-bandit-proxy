@@ -20,6 +20,21 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **Network Error Classification**: Transient patterns for `ECONNREFUSED`, DNS failures (`ENOTFOUND`), `ECONNRESET`, unreachable networks/hosts, `500`/`507` upstream errors, and a fuzzy keyword fallback in `_classifyError()` with status-aware cooldowns (4xx → 30s, 5xx/network → 60s); every classified error is recorded in `punishment_events`, and fallback classifications never count toward the 5-strike ban.
 - **Dashboard Restart & Refresh**: The "Restart & Refresh" quick action now unregisters the Service Worker (in standalone PWA mode) and performs a forced hard reload after a restart, preventing cached responses from interfering with backend connectivity.
 
+### v0.53.72 - 2026-12-28
+
+#### Added
+- **src/index.mjs**: Added new `/readiness` endpoint returning `{ ok: true }` for simpler health checks and Kubernetes-style readiness probes
+
+#### Changed
+- **public/dashboard.html**: Updated `waitForServiceHealth()` to poll `/readiness` endpoint instead of `/v1/health-check/status`, increased timeout from 30s to 60s
+- **public/dashboard.html**: Added `detectLaunchContext()` helper function to distinguish PWA standalone mode from browser tab, enabling context-aware reload strategies
+- **public/dashboard.html**: Improved reload strategy after restart - uses `window.location.replace()` with cache-busting query (`?r=Date.now()`) for browser tabs, `window.location.reload()` for PWA standalone mode
+- **public/dashboard.html**: Added `--no-refresh`/`-n` flag support for restart scripts to skip automatic dashboard refresh after restart
+
+#### Fixed
+- **public/sw.js**: Bumped cache version from `omniroute-pwa-v4` to `omniroute-pwa-v5`
+- **public/sw.js**: Updated fetch handler to bypass cache for `/readiness` endpoint for accurate health check responses
+
 ### v0.53.71 - 2026-12-27
 
 #### Fixed

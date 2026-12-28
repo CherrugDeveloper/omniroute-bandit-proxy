@@ -1,4 +1,4 @@
-const CACHE_NAME = 'omniroute-pwa-v4';
+const CACHE_NAME = 'omniroute-pwa-v5';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -17,8 +17,8 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
-  // Never intercept or cache API endpoints (/v1/)
-  if (url.pathname.startsWith('/v1/')) {
+  // Never intercept or cache API endpoints (/v1/) or readiness probe
+  if (url.pathname.startsWith('/v1/') || url.pathname === '/readiness') {
     return;
   }
 
