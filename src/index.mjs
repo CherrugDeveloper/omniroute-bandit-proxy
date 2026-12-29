@@ -21,6 +21,11 @@ import { initializePrefetch } from "./model-prefetch.mjs";
 import { checkPortAvailable, getPortInfo } from "./port-utils.mjs";
 EventEmitter.defaultMaxListeners = 50;
 
+// New imports for refactored modules
+import { computeUCB1Score as computeUCB1ScoreImported } from "./bandit-scoring.mjs";
+import { isImageGenerationRequest } from "./request-classifier.mjs";
+export { isImageGenerationRequest };
+
 // Unhandled rejection handler for diagnostic purposes
 process.on('unhandledRejection', (reason, promise) => {
   const ts = new Date().toISOString();
@@ -101,7 +106,6 @@ app.use((req, res, next) => {
   res.setHeader("Access-Control-Allow-Origin", "*");
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, x-api-token");
-  res.setHeader("Access-Control-Allow-Credentials", "true");
   if (req.method === "OPTIONS") {
     // Allow WebSocket upgrade requests
     if (req.headers.upgrade && req.headers.upgrade.toLowerCase() === "websocket") {
@@ -111,112 +115,7 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use(express.json({ limit: "50mb" }));
-
-/** Model-id fragments that identify an image-generation model. */
-const IMAGE_MODEL_PATTERNS = [
-  'dall-e', 'stable-diffusion', 'midjourney', 'flux',
-  'imagen', 'sdxl', 'sd-xl', 'playground', 'aihorde'
-];
-
-/**
- * Strict verb + image-noun adjacency.
- *
- * The previous heuristic ("any ambiguous verb anywhere" + "any image noun anywhere")
- * produced false positives on ordinary coding prompts such as
- * "design the new icon for the app" or "Can you render the scene for me?".
- * Now the noun must directly follow the verb (article + up to 2 adjectives allowed).
- */
-const STRICT_IMAGE_INTENT_RE =
-  /\b(?:draw|paint|render|visualize|illustrate|sketch|generate|create|make)\s+(?:an?\s+)?(?:[a-z][\w-]*\s+){0,2}?(?:portrait|painting|picture|image|artwork|illustration|landscape|wallpaper|avatar|banner|sunset)\b/i;
-
-export function isImageGenerationRequest(body) {
-   // Handle null or undefined body
-   if (!body) {
-     return false;
-   }
-
-   const modelId = body.model ? String(body.model).toLowerCase() : null;
-   const isImageModel =
-     !!modelId &&
-     (IMAGE_MODEL_PATTERNS.some(pattern => modelId.includes(pattern)) || modelId.startsWith('aihorde/'));
-
-   const hasImageParams =
-     (body.n !== undefined && typeof body.n === 'number' && body.n > 0) ||
-     (body.size && /^\d+x\d+$/.test(body.size)) ||
-     (body.response_format && ['b64_json', 'url'].includes(body.response_format));
-
-   // R1 - the requested model is an image-generation model: always an image request.
-   if (isImageModel) {
-     slogInfo(`[DEBUG] isImageGenerationRequest: image model id (${modelId}) -> true`);
-     return true;
-   }
-
-   // R2 - image-generation payload shape: a `prompt` without any `messages`.
-   if (body.prompt && (!body.messages || body.messages.length === 0)) {
-     // Validate image-specific parameters if present
-     const hasInvalidImageParams =
-       (body.n !== undefined && (typeof body.n !== 'number' || body.n <= 0)) ||
-       (body.size && !/^\d+x\d+$/.test(body.size)) ||
-       (body.response_format && !['b64_json', 'url'].includes(body.response_format));
-
-     if (hasInvalidImageParams) {
-       slogInfo(`[DEBUG] isImageGenerationRequest: prompt without messages but invalid image params -> false`);
-       return false;
-     }
-
-     // Image-specific parameters (n / size / response_format) confirm the intent.
-     if (hasImageParams) {
-       slogInfo(`[DEBUG] isImageGenerationRequest: prompt without messages + image params -> true`);
-       return true;
-     }
-
-     // No model at all: cannot be a routed chat completion -> treat as image request.
-     if (!modelId) {
-       slogInfo(`[DEBUG] isImageGenerationRequest: prompt without messages and without model -> true`);
-       return true;
-     }
-
-     // A chat model (gpt-4o, ...) with a `prompt` field and no image params is a
-     // regular chat request: NEVER classify it as image generation (false positive).
-     slogInfo(`[DEBUG] isImageGenerationRequest: prompt + chat model (${modelId}) without image params -> false (not image gen)`);
-     return false;
-   }
-
-   // R3 - explicit image generation intent inside the last user message.
-   if (Array.isArray(body.messages) && body.messages.length > 0) {
-     const lastUserMessage = body.messages
-       .filter(m => m.role === 'user')
-       .pop();
-
-     if (lastUserMessage && lastUserMessage.content) {
-       const content = typeof lastUserMessage.content === 'string'
-         ? lastUserMessage.content
-         : JSON.stringify(lastUserMessage.content);
-
-       const contentLower = content.toLowerCase();
-
-       const explicitImagePhrases = [
-         'generate image', 'create image', 'generate a picture', 'create a picture',
-         'make a picture', 'generate picture', 'text to image', 'image from text',
-         'create artwork', 'generate artwork', 'make an image', 'generate an image',
-         'create an image'
-       ];
-
-       if (explicitImagePhrases.some(phrase => contentLower.includes(phrase))) {
-         slogInfo(`[DEBUG] isImageGenerationRequest: explicit phrase match: ${contentLower}`);
-         return true;
-       }
-
-       if (STRICT_IMAGE_INTENT_RE.test(content)) {
-         slogInfo(`[DEBUG] isImageGenerationRequest: strict verb+noun intent match: ${contentLower.slice(0, 160)}`);
-         return true;
-       }
-     }
-   }
-
-   return false;
- }
+app.use(express.json({ limit: "10mb" }));
 
 export function convertImageGenerationToChatCompletion(imageGenResponse) {
   // Check for missing or empty data array
@@ -275,39 +174,6 @@ export function convertImageGenerationToChatCompletion(imageGenResponse) {
       total_tokens: imageGenResponse.usage?.total_tokens || 0
     }
   };
-}
-
-// ========================================
-// UCB1 SCORE HELPER
-// ========================================
-/**
- * Compute the UCB1 score for a model (without random tie-breaker).
- * Used for pinned models where we don't want the random noise.
- */
-function computeUCB1Score(modelId, bandit, totalObservations, profile) {
-  const modelInfo = bandit.getModelInfo(modelId);
-  if (!modelInfo) return 0;
-  
-  const N = modelInfo.N || 0;
-  const sum_reward = modelInfo.sum_reward || 0;
-  const avgReward = N > 0 ? sum_reward / N : 1.0;
-  const avgLatency = modelInfo.avg_latency || 250;
-  const baselineLatency = 500;
-  const latencyFactor = baselineLatency / Math.max(avgLatency, 100);
-  const qualitySpeedScore = avgReward * latencyFactor;
-  
-  let ucbScore;
-  if (N === 0) {
-    // Prioritize untested models (N = 0) with high optimistic bonus
-    ucbScore = 2.0 * qualitySpeedScore + 0.8 * Math.sqrt(Math.log(totalObservations + 1) / 1);
-  } else {
-    const explorationBonus = 0.5 * Math.sqrt(Math.log(totalObservations + 1) / N);
-    ucbScore = (avgReward + explorationBonus) * qualitySpeedScore;
-  }
-  
-  // Apply profile multiplier (no random tie-breaker for deterministic pinned model scoring)
-  const mult = profileMultiplier(profile, modelId);
-  return ucbScore * mult;
 }
 
 // ========================================
@@ -2844,7 +2710,7 @@ app.post(["/v1/chat/completions", "/chat/completions"], async (req, res) => {
             const provider = bandit._getProvider(model);
             // Use totalObservations from bandit for consistent scoring (matches selectModel logic)
             const totalObs = bandit._getMeta("totalObservations") || 0;
-            const computedScore = computeUCB1Score(model, bandit, totalObs, profile);
+            const computedScore = computeUCB1ScoreImported(modelInfo, totalObs, profile, model);
             allSelectionHistory.push({
               id: model,
               provider: provider,

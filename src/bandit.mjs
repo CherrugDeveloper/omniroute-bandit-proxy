@@ -1,3 +1,4 @@
+import { computeUCB1Score } from './bandit-scoring.mjs';
 import Database from "better-sqlite3";
 import { profileMultiplier } from './modes-registry.mjs';
 import { sanitizeBaseUrl, buildEndpointUrl } from './health-check.mjs';
@@ -4126,28 +4127,7 @@ export class DiscountedUCB1Bandit {
     let bestScore = -Infinity;
 
     for (const model of availableModels) {
-      const N = model.N || 0;
-      const sum_reward = model.sum_reward || 0;
-
-      // Quality-to-Speed ratio calculation
-      const avgReward = N > 0 ? sum_reward / N : 1.0;
-      const avgLatency = model.avg_latency || 250;
-      const baselineLatency = 500;
-      const latencyFactor = baselineLatency / Math.max(avgLatency, 100);
-      const qualitySpeedScore = avgReward * latencyFactor;
-
-      let ucbScore;
-      if (N === 0) {
-        // Prioritize untested models (N = 0) with high optimistic bonus
-        ucbScore = 2.0 * qualitySpeedScore + 0.8 * Math.sqrt(Math.log(totalObservations + 1) / 1);
-      } else {
-        const explorationBonus = 0.5 * Math.sqrt(Math.log(totalObservations + 1) / N);
-        ucbScore = (avgReward + explorationBonus) * qualitySpeedScore;
-      }
-
-      // Apply soft bias multiplier from profile if specified, plus small random tie-breaker for rotation
-      const mult = profileMultiplier(profile, model.id);
-      const finalScore = (ucbScore * mult) + (Math.random() * 0.0001);
+      const finalScore = computeUCB1Score(model, totalObservations, profile, model.id) + (Math.random() * 0.0001);
 
       if (finalScore > bestScore) {
         bestScore = finalScore;
