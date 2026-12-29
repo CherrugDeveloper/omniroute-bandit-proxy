@@ -93,6 +93,9 @@ This file provides guidance to agents when working with code in this repository.
 - **EADDRINUSE handling**: When port is occupied, returns `{available: false, error: "EADDRINUSE", port: <number>, host: <string>, timestamp: "<ISO8601>"}`
 - **Usage pattern**: Always check port availability before attempting to bind, especially in scripts and during server startup
 
+## Shared Modules (v0.53.73)
+- `src/bandit-scoring.mjs`: exports `computeUCB1Score(modelInfo, totalObservations, profile, modelId)` — shared UCB1 score computation (quality-to-speed ratio, N=0 optimistic bonus, exploration bonus, profile multiplier). Used by `src/bandit.mjs` and imported in `src/index.mjs` (as `computeUCB1ScoreImported`) for pinned-model scoring history
+- `src/request-classifier.mjs`: exports `isImageGenerationRequest(body)` (strict verb+noun intent, image model patterns, payload shape detection) and `isNonChatModel(modelId)`. `isImageGenerationRequest` is re-exported from `src/index.mjs`
 ## Bash Scripts (Non-Obvious)
 - **restart-safe.sh**: Supports `--dry-run`, `--timeout N`, `--verbose`, `-f/--follow`, `--no-refresh/-n`
 - **free-port-emergency.sh**: Supports `--dry-run`, `--timeout N`
