@@ -31,6 +31,15 @@ A high-performance, multi-armed bandit (MAB) reverse proxy for LLM traffic. This
 - **src/bandit.mjs**: Imported `computeUCB1Score` from `src/bandit-scoring.mjs`; refactored `selectModel()` scoring loop to use the shared helper
 - **src/index.mjs**: Imported `isImageGenerationRequest` from `src/request-classifier.mjs` and re-exported it; removed inline image-generation detection logic now centralized in `request-classifier.mjs`
 
+### v0.53.74 - 2026-12-30
+
+#### Changed
+- **src/bandit.mjs**: Restored the complete monolithic bandit implementation after an incomplete modular refactor; removed the incomplete modular files under `src/bandit/`
+
+#### Fixed
+- Restored missing API methods required by tests and downstream code: `_classifyError`, `close()`, `selectModel()`, `recordFeedback()`, `getModels()`, `getModelsSummary()`, `getMetrics()`, `getDashboardStats()`, `getProviders()`, `getModelRank()`, `getTopModelId()`, `resetTopModel()`, `fetchAndSyncModels()`, `resetUnifiedHistory()`, `getCircuitBreakerStatus()`, `blockModel()`/ `unblockModel()`, `ignoreProvider()`, `reviveModel()`, `setPricingFilter()`, `invalidateRankCache()`, `getLastReward()`, `getLastSelectionHistory()`, `recordRequest()`, `recordRequestStarted()`, `recordRequestError()`, `_parseResetAfter()`, `_parseTokenLimit()`, `_detectModelMode()`, `getSecurityStats()`, and cascade guard counters
+- All previously failing test suites (proxy-improvements, context-window-clamp, itpm-quota, model-not-found-classification, training-feedback) now pass
+
 ### v0.53.72 - 2026-12-28
 
 #### Added
