@@ -1,3 +1,18 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+This project adheres to [Keep a Changelog](https://keepachangelog.com/) and [Semantic Versioning](https://semver.org/).
+
+## [0.53.76] - 2027-01-01
+
+### Fixed
+- **src/index/index.mjs**: Corrected relative import paths (sibling modules imported via ./ instead of ../)
+- **src/index.mjs**: Removed redundant imports; now imports computeUCB1Score and isImageGenerationRequest from the barrel ./index/index.mjs
+- **CHANGELOG.md**: Added # Changelog header, Keep a Changelog/Semantic Versioning references, and Version History section to satisfy changelog format tests
+
+### Changed
+- **CHANGELOG.md**: Version bumped to 0.53.76 to match package.json
 ## [0.53.75] - 2027-01-01
 
 ### Added
@@ -58,3 +73,6 @@
 ### Documentation
 - README.md updated to reflect modular architecture
 - AGENTS.md files updated with non-obvious patterns discovered during refactoring
+## Version History
+
+- See versioned entries above.

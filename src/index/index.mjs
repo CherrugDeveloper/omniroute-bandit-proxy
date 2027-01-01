@@ -1,4 +1,5 @@
 // Modular entry point for the refactored src/index.mjs
+// 
 
 // Re-export core session management API
 export { sessionModels, sessionBlacklist, SESSION_TTL_MS, computeSessionKey, newRequestId, computeToolRewardMultiplier, sessionHasWritten } from './session-mgmt.mjs';
@@ -25,5 +26,5 @@ export { setupApiRoutes } from './routes/api.mjs';
 export { setBanditInstance, getBandit } from './bandit-instance.mjs';
 
 // Re-export other utilities
-export { isImageGenerationRequest } from './request-classifier.mjs';
-export { computeUCB1Score } from './bandit-scoring.mjs';
+export { isImageGenerationRequest } from '../request-classifier.mjs';
+export { computeUCB1Score } from '../bandit-scoring.mjs';

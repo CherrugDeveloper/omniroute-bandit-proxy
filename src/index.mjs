@@ -22,9 +22,7 @@ import { checkPortAvailable, getPortInfo } from "./port-utils.mjs";
 EventEmitter.defaultMaxListeners = 50;
 
 // New imports for refactored modules
-import { computeUCB1Score as computeUCB1ScoreImported } from "./bandit-scoring.mjs";
-import { isImageGenerationRequest } from "./request-classifier.mjs";
-export { isImageGenerationRequest };
+import { computeUCB1Score as computeUCB1ScoreImported, isImageGenerationRequest } from "./index/index.mjs";
 
 // Unhandled rejection handler for diagnostic purposes
 process.on('unhandledRejection', (reason, promise) => {
